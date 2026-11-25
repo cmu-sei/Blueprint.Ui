@@ -7,7 +7,10 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { MatDialogRef, MAT_DIALOG_DATA } from '@angular/material/dialog';
 import { take } from 'rxjs/operators';
 import { MselDataService } from 'src/app/data/msel/msel-data.service';
-import { MselImportResult } from 'src/app/generated/blueprint.api';
+import {
+  MselDraftImport,
+  MselImportResult,
+} from 'src/app/generated/blueprint.api';
 import {
   CrucibleDialogComponent,
   CrucibleDialogContentDirective,
@@ -17,8 +20,10 @@ import { MatProgressSpinner } from '@angular/material/progress-spinner';
 import { MatIcon } from '@angular/material/icon';
 import { MatButton } from '@angular/material/button';
 
+// One of file or draft: a JSON file to import, or a reviewed AI draft to create
 export interface MselImportDialogData {
-  file: File;
+  file?: File;
+  draft?: MselDraftImport;
 }
 
 @Component({
@@ -50,22 +55,26 @@ export class MselImportDialogComponent implements OnInit {
     dialogRef.disableClose = true;
   }
 
+  get importName(): string {
+    return this.data.file?.name ?? this.data.draft?.draft?.name ?? 'the draft';
+  }
+
   ngOnInit() {
-    this.mselDataService
-      .importJson(this.data.file)
-      .pipe(take(1))
-      .subscribe({
-        next: (result) => {
-          this.result = result;
-          this.isImporting = false;
-          this.dialogRef.disableClose = false;
-        },
-        error: (err) => {
-          this.errorMessage = this.getErrorMessage(err);
-          this.isImporting = false;
-          this.dialogRef.disableClose = false;
-        },
-      });
+    const import$ = this.data.draft
+      ? this.mselDataService.importDraft(this.data.draft)
+      : this.mselDataService.importJson(this.data.file);
+    import$.pipe(take(1)).subscribe({
+      next: (result) => {
+        this.result = result;
+        this.isImporting = false;
+        this.dialogRef.disableClose = false;
+      },
+      error: (err) => {
+        this.errorMessage = this.getErrorMessage(err);
+        this.isImporting = false;
+        this.dialogRef.disableClose = false;
+      },
+    });
   }
 
   get counts(): { label: string; value: number }[] {

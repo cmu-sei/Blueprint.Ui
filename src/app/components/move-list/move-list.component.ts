@@ -205,6 +205,8 @@ export class MoveListComponent implements OnDestroy, AfterViewInit {
         mselStartTime: this.msel.startTime,
         otherMoves: this.mselMoves().filter((m) => m.id !== editMove.id),
         title: dialogTitle,
+        // the situation briefing can be written with AI
+        mselId: this.msel.id,
       },
     });
     dialogRef.componentInstance.editComplete.subscribe((result) => {

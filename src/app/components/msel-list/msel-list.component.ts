@@ -48,7 +48,11 @@ import { MselDataService, MselPlus } from 'src/app/data/msel/msel-data.service';
 import { MselQuery } from 'src/app/data/msel/msel.query';
 import { CrucibleDialogService } from '@cmusei/crucible-common';
 import { MatDialog } from '@angular/material/dialog';
-import { MselImportDialogComponent } from 'src/app/components/msel-import-dialog/msel-import-dialog.component';
+import {
+  MselImportDialogComponent,
+  MselImportDialogData,
+} from 'src/app/components/msel-import-dialog/msel-import-dialog.component';
+import { MselDraftDialogComponent } from 'src/app/components/msel-draft-dialog/msel-draft-dialog.component';
 import { UIDataService } from 'src/app/data/ui/ui-data.service';
 import { User, SystemPermission } from 'src/app/generated/blueprint.api';
 import { MselItemStatus } from 'src/app/generated/blueprint.api';
@@ -116,6 +120,11 @@ export class MselListComponent implements OnDestroy, OnInit {
   private signalRService = inject(SignalRService);
   private uiDataService = inject(UIDataService);
   private permissionDataService = inject(PermissionDataService);
+
+  // AI is a permission of its own, on top of editing
+  canUseAi(): boolean {
+    return this.permissionDataService.canUseAi();
+  }
   private changeDetectorRef = inject(ChangeDetectorRef);
   private dialog = inject(MatDialog);
 
@@ -216,7 +225,7 @@ export class MselListComponent implements OnDestroy, OnInit {
         this.currentUserName = cu.name;
       });
     // newest first, so a MSEL just created or drafted is at the top
-    this.sort().sort(<MatSortable>{ id: 'dateCreated', start: 'desc' });
+    this.sort().sort({ id: 'dateCreated', start: 'desc' } as MatSortable);
     this.mselDataSource.sort = this.sort();
     // subscribe to MSELs loading
     this.mselQuery
@@ -309,9 +318,33 @@ export class MselListComponent implements OnDestroy, OnInit {
   }
 
   importJson(file: File) {
+    this.openImportDialog({ file });
+  }
+
+  // the dialog creates the MSEL from the reviewed design; its page shows the rest being written into it
+  draftWithAi() {
+    this.dialog
+      .open(MselDraftDialogComponent, {
+        data: { templates: this.mselList.filter((m) => m.isTemplate) },
+        width: '1000px',
+        maxWidth: '92vw',
+      })
+      .afterClosed()
+      .pipe(take(1))
+      .subscribe((mselId: string) => {
+        if (mselId) {
+          this.openMsel(mselId);
+          void this.router.navigate(['/build'], {
+            queryParams: { msel: mselId },
+          });
+        }
+      });
+  }
+
+  private openImportDialog(data: MselImportDialogData) {
     this.dialog
       .open(MselImportDialogComponent, {
-        data: { file },
+        data,
         width: '600px',
         maxWidth: '90vw',
       })

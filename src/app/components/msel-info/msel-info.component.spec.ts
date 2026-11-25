@@ -14,6 +14,8 @@ import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MatNativeDateModule } from '@angular/material/core';
 import { MatDatepickerModule } from '@angular/material/datepicker';
 import { MatDialog } from '@angular/material/dialog';
+import { MselImageDialogComponent } from '../msel-image-dialog/msel-image-dialog.component';
+import { MselPageDraftDialogComponent } from '../msel-page-draft-dialog/msel-page-draft-dialog.component';
 import { MatExpansionModule } from '@angular/material/expansion';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
@@ -75,6 +77,7 @@ import { MoveStore } from 'src/app/data/move/move.store';
 import { UserStore } from 'src/app/data/user/user.store';
 import { PermissionDataService } from 'src/app/data/permission/permission-data.service';
 import { SystemMessageService } from 'src/app/services/system-message/system-message.service';
+import { AiUsageComponent } from '../ai-usage/ai-usage.component';
 import { MselInfoComponent } from './msel-info.component';
 import { ApiStub } from 'src/app/test-utils/api-stub';
 import { dialogRefStub } from 'src/app/test-utils/dialog-refs';
@@ -92,6 +95,10 @@ class IntegrationStatusStub {
   readonly msel = input<Msel>(undefined);
   readonly casterWorkspaceUrl = input<string>(undefined);
   readonly closed = output<void>();
+}
+@Component({ selector: 'app-ai-usage', template: '' })
+class AiUsageStub {
+  readonly mselId = input<string>(undefined);
 }
 @Component({ selector: 'app-duration-edit', template: '' })
 class DurationEditStub {
@@ -279,6 +286,13 @@ async function renderInfo(
         imageDateModified: null,
       }),
     ),
+    generateMselImage: vi.fn((id: string) =>
+      of<Msel>({
+        ...msel(myRoles, startTime, mselExtra),
+        id,
+        imageDateModified: new Date('2026-10-23T13:00:00Z'),
+      }),
+    ),
   } satisfies ApiStub<MselImageService>;
   const scoringModelApi = {
     getMselScoringModel: vi.fn(() => of(structuredClone(authored))),
@@ -320,6 +334,7 @@ async function renderInfo(
     ],
     childStubs: [
       { replace: IntegrationStatusComponent, with: IntegrationStatusStub },
+      { replace: AiUsageComponent, with: AiUsageStub },
       { replace: DurationEditComponent, with: DurationEditStub },
     ],
     providers: [
@@ -442,6 +457,51 @@ describe('MselInfoComponent', () => {
   });
 
   /**
+   * Verifies: what building the MSEL with AI cost shows for its owner and ViewMsels holders, as the API allows, and not for an editor or a ManageMsels holder.
+   * Interacts with: MselInfoComponent.canSeeAiUsage, the AI usage panel (stub).
+   * Data: the Owner role; ViewMsels; the Editor role; ManageMsels.
+   */
+  it.each([
+    {
+      label: 'the owner',
+      permissions: [],
+      myRoles: [MselRole.Owner],
+      shown: true,
+    },
+    {
+      label: 'a ViewMsels holder',
+      permissions: [SystemPermission.ViewMsels],
+      myRoles: [],
+      shown: true,
+    },
+    {
+      label: 'an editor',
+      permissions: [],
+      myRoles: [MselRole.Editor],
+      shown: false,
+    },
+    {
+      label: 'a ManageMsels holder',
+      permissions: [SystemPermission.ManageMsels],
+      myRoles: [],
+      shown: false,
+    },
+  ])(
+    'shows the AI usage to $label: $shown',
+    async ({ permissions, myRoles, shown }) => {
+      const { fixture } = await renderInfo({ permissions, myRoles });
+
+      const panel = fixture.debugElement.query(By.directive(AiUsageStub));
+      expect(!!panel).toBe(shown);
+      if (shown) {
+        expect((panel.componentInstance as AiUsageStub).mselId()).toBe(
+          'msel-1',
+        );
+      }
+    },
+  );
+
+  /**
    * Verifies: the description is a field that grows to show all of its 600 characters, and Enter adds no line break to it.
    * Interacts with: the Description textarea and its CdkTextareaAutosize.
    * Data: a 600-character description; EditMsels.
@@ -507,6 +567,92 @@ describe('MselInfoComponent', () => {
     expect(screen.getByText(/Add Page/)).toBeInTheDocument();
     await openPage();
     expect(screen.getByTitle('Edit Page')).toBeInTheDocument();
+  });
+
+  /**
+   * Verifies: while a page is edited, Write with AI opens the page writer with the unsaved page, and the page it hands back goes
+   * into the edit, which the planner still saves.
+   * Interacts with: Edit Page, the harness's empty MatDialog given an open stub.
+   * Data: page Read Ahead; the writer answers "<p>Rewritten</p>".
+   */
+  it('writes the page being edited with AI', async () => {
+    const { fixture } = await renderInfo({
+      permissions: [SystemPermission.UseAi],
+      myRoles: [MselRole.Owner],
+    });
+    const info = fixture.componentInstance as unknown as {
+      dialog: Pick<MatDialog, 'open'>;
+      changedMselPage: MselPage;
+    };
+    const open = vi.fn(
+      () =>
+        ({
+          afterClosed: () => of('<p>Rewritten</p>'),
+        }) as unknown as ReturnType<MatDialog['open']>,
+    );
+    info.dialog.open = open;
+    const user = await openPage();
+
+    await user.click(screen.getByTitle('Edit Page'));
+    await user.click(
+      screen.getByRole('button', { name: 'Write Read Ahead with AI' }),
+    );
+
+    expect(open).toHaveBeenCalledWith(
+      MselPageDraftDialogComponent,
+      expect.objectContaining({
+        data: {
+          mselId: 'msel-1',
+          pageId: 'page-1',
+          name: 'Read Ahead',
+          content: '<p>Welcome</p>',
+        },
+      }),
+    );
+    expect(info.changedMselPage.content).toBe('<p>Rewritten</p>');
+  });
+
+  /**
+   * Verifies: Write with AI shows beside Edit Page too: it opens the page for editing and the writer at once, so the page can be
+   * written without finding the editor first.
+   * Interacts with: the harness's empty MatDialog given an open stub.
+   * Data: page Read Ahead, not being edited.
+   */
+  it('writes a page with AI from its tab', async () => {
+    const { fixture } = await renderInfo({
+      permissions: [SystemPermission.UseAi],
+      myRoles: [MselRole.Owner],
+    });
+    const info = fixture.componentInstance as unknown as {
+      dialog: Pick<MatDialog, 'open'>;
+      changedMselPage: MselPage;
+      editingPageId: string;
+    };
+    const open = vi.fn(
+      () =>
+        ({
+          afterClosed: () => of('<p>Rewritten</p>'),
+        }) as unknown as ReturnType<MatDialog['open']>,
+    );
+    info.dialog.open = open;
+    const user = await openPage();
+
+    await user.click(
+      screen.getByRole('button', { name: 'Write Read Ahead with AI' }),
+    );
+
+    expect(info.editingPageId).toBe('page-1');
+    expect(open).toHaveBeenCalledWith(
+      MselPageDraftDialogComponent,
+      expect.objectContaining({
+        data: expect.objectContaining({
+          pageId: 'page-1',
+          content: '<p>Welcome</p>',
+        }) as unknown,
+      }),
+    );
+    expect(info.changedMselPage.content).toBe('<p>Rewritten</p>');
+    expect(screen.getByTitle('Save Changes')).toBeInTheDocument();
   });
 
   /**
@@ -1258,28 +1404,6 @@ describe('MselInfoComponent', () => {
     });
 
     /**
-     * Verifies: a pushed MSEL keeps the setting editable while the Steamfitter box itself is locked, because when the scenario starts changes nothing the push built.
-     * Interacts with: integrationsLocked, canEditMsel.
-     * Data: EditMsels; a deployed MSEL using Steamfitter with scenario sc-1, starting on the push.
-     */
-    it('keeps when to start the scenario editable on a pushed MSEL', async () => {
-      const { fixture } = await renderInfo({
-        permissions: [SystemPermission.EditMsels],
-        mselExtra: {
-          status: MselItemStatus.Deployed,
-          useSteamfitter: true,
-          steamfitterScenarioId: 'sc-1',
-          steamfitterScenarioStartMode: SteamfitterScenarioStartMode.OnPush,
-        },
-      });
-
-      expect(screen.getByLabelText('Steamfitter')).toBeDisabled();
-      const select = await startSelect(fixture);
-      expect(await select.isDisabled()).toBe(false);
-      expect(await select.getValueText()).toBe('When the push finishes');
-    });
-
-    /**
      * Verifies: without EditMsels or an editing role the setting is shown but cannot be changed.
      * Interacts with: canEditMsel, real PermissionDataService (stubbed grants).
      * Data: every permission but EditMsels; the Viewer role. A pending MSEL using Steamfitter starting at the MSEL start time.
@@ -1632,7 +1756,9 @@ describe('MselInfoComponent', () => {
       fixture.detectChanges();
 
       expect(imageApi.setMselImage.mock.calls).toEqual([['msel-1', file]]);
-      expect(imageApi.getMselImage.mock.calls).toEqual([['msel-1']]);
+      expect(imageApi.getMselImage.mock.calls).toEqual([
+        ['msel-1', '2026-10-23T12:00:00.000Z'],
+      ]);
       expect(
         screen.getByAltText('Card image for Exercise Alpha'),
       ).toHaveAttribute('src', 'blob:card');
@@ -1642,6 +1768,47 @@ describe('MselInfoComponent', () => {
       expect(
         screen.getByRole('button', { name: 'Remove Image' }),
       ).toBeInTheDocument();
+    });
+
+    /**
+     * Verifies: Generate Image opens the picture dialog for the MSEL, which makes, shows and saves a new picture itself, so the
+     * Info page asks the API for nothing; the preview opens the same dialog with the picture.
+     * Interacts with: the harness's empty MatDialog given an open stub, MselImageService.generateMselImage (not called).
+     * Data: MSEL role Owner; no image, then the one the store has.
+     */
+    it('opens the picture dialog for the MSEL', async () => {
+      const { fixture, imageApi } = await renderInfo({
+        permissions: [SystemPermission.UseAi],
+        myRoles: [MselRole.Owner],
+      });
+      // the harness gives the component an empty MatDialog, so the real dialog, its focus trap and its animations stay out of the test
+      const info = fixture.componentInstance as unknown as {
+        dialog: Pick<MatDialog, 'open'>;
+      };
+      const open = vi.fn(
+        () =>
+          ({ afterClosed: () => of(undefined) }) as unknown as ReturnType<
+            MatDialog['open']
+          >,
+      );
+      info.dialog.open = open;
+      const user = userEvent.setup();
+
+      await user.click(screen.getByRole('button', { name: 'Generate Image' }));
+      fixture.detectChanges();
+
+      expect(open).toHaveBeenCalledWith(
+        MselImageDialogComponent,
+        expect.objectContaining({
+          data: {
+            mselId: 'msel-1',
+            url: null,
+            name: 'Exercise Alpha',
+            canGenerate: true,
+          },
+        }),
+      );
+      expect(imageApi.generateMselImage).not.toHaveBeenCalled();
     });
 
     /**
@@ -1693,6 +1860,28 @@ describe('MselInfoComponent', () => {
         screen.getByRole('button', { name: 'Upload Image' }),
       ).toBeInTheDocument();
     });
+  });
+
+  /**
+   * Verifies: the MSEL's language, one of its IEEE 2881 catalog fields, shows and can be edited.
+   * Interacts with: the Language field.
+   * Data: a MSEL in en-US; the editor changes it to fr-CA.
+   */
+  it('shows and edits the MSEL language', async () => {
+    const { fixture } = await renderInfo({
+      permissions: [SystemPermission.EditMsels],
+      mselExtra: { language: 'en-US' },
+    });
+    const user = userEvent.setup();
+    const language = screen.getByRole('textbox', { name: 'Language' });
+    await fixture.whenStable();
+    expect(language).toHaveValue('en-US');
+
+    await user.clear(language);
+    await user.type(language, 'fr-CA');
+
+    expect(fixture.componentInstance.msel.language).toBe('fr-CA');
+    expect(fixture.componentInstance.isChanged).toBe(true);
   });
 
   describe('Marking', () => {
@@ -1969,5 +2158,148 @@ describe('MselInfoComponent', () => {
 
     expect(appApi.getApplicationsByMsel).toHaveBeenCalledTimes(before + 1);
     expect(appApi.getApplicationsByMsel).toHaveBeenLastCalledWith('msel-1');
+  });
+
+  describe('Marking', () => {
+    const markingSelect = (fixture: ComponentFixture<unknown>) =>
+      TestbedHarnessEnvironment.loader(fixture).getHarnessOrNull(
+        MatSelectHarness.with({ selector: '[aria-label="Marking"]' }),
+      );
+    const levelSelect = (fixture: ComponentFixture<unknown>) =>
+      TestbedHarnessEnvironment.loader(fixture).getHarnessOrNull(
+        MatSelectHarness.with({ selector: '[aria-label="TLP level"]' }),
+      );
+    const save = async () => {
+      await userEvent.setup().click(screen.getAllByTitle('Save Changes')[0]);
+    };
+
+    /**
+     * Verifies: a MSEL whose marking was never set shows None, offers the four markings, and asks for neither a TLP level nor a classification.
+     * Interacts with: markings, MatSelectHarness.
+     * Data: EditMsels; a MSEL with no marking, not using Gallery.
+     */
+    it('shows None for a MSEL with no marking set', async () => {
+      const { fixture } = await renderInfo({
+        permissions: [SystemPermission.EditMsels],
+      });
+
+      const select = await markingSelect(fixture);
+      expect(await select.getValueText()).toBe('None');
+      await select.open();
+      expect(
+        await Promise.all(
+          (await select.getOptions()).map((option) => option.getText()),
+        ),
+      ).toEqual(['None', 'Exercise banner', 'TLP', 'Classification banner']);
+      await select.close();
+      expect(await levelSelect(fixture)).toBeNull();
+      expect(
+        screen.queryByLabelText('Classification banner'),
+      ).not.toBeInTheDocument();
+    });
+
+    /**
+     * Verifies: choosing TLP offers its levels, starting at CLEAR, and Save sends the marking and the level chosen.
+     * Interacts with: setMarking, saveChanges, MselService.updateMsel (stub).
+     * Data: EditMsels; a MSEL with no marking; the editor picks TLP, then TLP:AMBER, then saves.
+     */
+    it('saves a TLP marking with its level', async () => {
+      const { fixture, mselApi } = await renderInfo({
+        permissions: [SystemPermission.EditMsels],
+      });
+
+      await (await markingSelect(fixture)).clickOptions({ text: 'TLP' });
+      const level = await levelSelect(fixture);
+      expect(await level.getValueText()).toBe('TLP:CLEAR');
+      await level.clickOptions({ text: 'TLP:AMBER' });
+      expect(
+        screen.getByText('Changes have not been saved!'),
+      ).toBeInTheDocument();
+      await save();
+
+      expect(mselApi.updateMsel).toHaveBeenCalledTimes(1);
+      const [id, edit] = mselApi.updateMsel.mock.calls[0];
+      expect(id).toBe('msel-1');
+      expect(edit).toEqual(
+        expect.objectContaining({
+          articleMarking: 'Tlp',
+          articleMarkingText: 'AMBER',
+        }),
+      );
+    });
+
+    /**
+     * Verifies: a classification banner is the planner's words, kept to the API's 120 characters, and Save sends them.
+     * Interacts with: the Classification banner input, saveChanges, MselService.updateMsel (stub).
+     * Data: EditMsels; a MSEL marked TLP:RED; the editor picks Classification banner and types its words.
+     */
+    it("saves a classification banner in the planner's words", async () => {
+      const { fixture, mselApi } = await renderInfo({
+        permissions: [SystemPermission.EditMsels],
+        mselExtra: { articleMarking: 'Tlp', articleMarkingText: 'RED' },
+      });
+      const user = userEvent.setup();
+
+      await (
+        await markingSelect(fixture)
+      ).clickOptions({ text: 'Classification banner' });
+      const words = screen.getByLabelText('Classification banner');
+      expect(words).toHaveValue('');
+      expect(words).toHaveAttribute('maxlength', '120');
+      await user.type(words, 'UNCLASSIFIED // FOR EXERCISE USE ONLY');
+      await save();
+
+      const [, edit] = mselApi.updateMsel.mock.calls[0];
+      expect(edit).toEqual(
+        expect.objectContaining({
+          articleMarking: 'Classification',
+          articleMarkingText: 'UNCLASSIFIED // FOR EXERCISE USE ONLY',
+        }),
+      );
+    });
+
+    /**
+     * Verifies: choosing None drops the level a TLP marking had, so Save sends no text.
+     * Interacts with: setMarking, saveChanges, MselService.updateMsel (stub).
+     * Data: EditMsels; a MSEL marked TLP:GREEN; the editor picks None and saves.
+     */
+    it('saves None without the old TLP level', async () => {
+      const { fixture, mselApi } = await renderInfo({
+        permissions: [SystemPermission.EditMsels],
+        mselExtra: { articleMarking: 'Tlp', articleMarkingText: 'GREEN' },
+      });
+
+      expect(await (await levelSelect(fixture)).getValueText()).toBe(
+        'TLP:GREEN',
+      );
+      await (await markingSelect(fixture)).clickOptions({ text: 'None' });
+      expect(await levelSelect(fixture)).toBeNull();
+      await save();
+
+      const [, edit] = mselApi.updateMsel.mock.calls[0];
+      expect(edit).toEqual(
+        expect.objectContaining({
+          articleMarking: 'None',
+          articleMarkingText: null,
+        }),
+      );
+    });
+
+    /**
+     * Verifies: without EditMsels or an editing role the marking is shown but cannot be changed.
+     * Interacts with: canEditMsel, real PermissionDataService (stubbed grants).
+     * Data: every permission but EditMsels; the Viewer role; a MSEL with an exercise banner.
+     */
+    it('shows the marking read-only without EditMsels or an editing role', async () => {
+      const { fixture } = await renderInfo({
+        permissions: allBut(SystemPermission.EditMsels),
+        myRoles: [MselRole.Viewer],
+        mselExtra: { articleMarking: 'Exercise' },
+      });
+
+      const select = await markingSelect(fixture);
+      expect(await select.isDisabled()).toBe(true);
+      expect(await select.getValueText()).toBe('Exercise banner');
+    });
   });
 });

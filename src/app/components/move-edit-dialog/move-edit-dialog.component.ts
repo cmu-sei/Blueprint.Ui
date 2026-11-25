@@ -3,6 +3,14 @@
 // project root for license information.
 
 import { Component, inject, output } from '@angular/core';
+import { MatDialog } from '@angular/material/dialog';
+import { MatIconButton } from '@angular/material/button';
+import { MatIcon } from '@angular/material/icon';
+import { MselDataService } from 'src/app/data/msel/msel-data.service';
+import {
+  MselPageDraftDialogComponent,
+  MselPageDraftDialogData,
+} from '../msel-page-draft-dialog/msel-page-draft-dialog.component';
 import {
   UntypedFormControl,
   FormsModule,
@@ -34,6 +42,7 @@ import { MatButton } from '@angular/material/button';
 import { AngularEditorModule } from '@kolkov/angular-editor';
 import { DatePipe } from '@angular/common';
 import { TimezoneAbbrPipe } from '../../utilities/timezone-abbr';
+import { PermissionDataService } from 'src/app/data/permission/permission-data.service';
 
 @Component({
   selector: 'app-move-edit-dialog',
@@ -41,6 +50,8 @@ import { TimezoneAbbrPipe } from '../../utilities/timezone-abbr';
   styleUrls: ['./move-edit-dialog.component.scss'],
   imports: [
     CrucibleDialogComponent,
+    MatIconButton,
+    MatIcon,
     CrucibleDialogContentDirective,
     MatFormField,
     MatLabel,
@@ -62,9 +73,20 @@ import { TimezoneAbbrPipe } from '../../utilities/timezone-abbr';
   ],
 })
 export class MoveEditDialogComponent {
-  data = inject<{ move: Move; mselStartTime?: Date; title?: string }>(
-    MAT_DIALOG_DATA,
-  );
+  private permissionDataService = inject(PermissionDataService);
+
+  // AI is a permission of its own, on top of editing
+  canUseAi(): boolean {
+    return this.permissionDataService.canUseAi();
+  }
+  data = inject<{
+    move: Move;
+    mselStartTime?: Date;
+    title?: string;
+    mselId?: string;
+  }>(MAT_DIALOG_DATA);
+  private dialog = inject(MatDialog);
+  private mselDataService = inject(MselDataService);
 
   readonly editComplete = output<any>();
 
@@ -101,6 +123,40 @@ export class MoveEditDialogComponent {
       default:
         break;
     }
+  }
+
+  // the briefing participants get when the move opens, written with AI from the moves and injects; what the planner uses goes
+  // into the move, which they still save
+  writeSituationWithAi() {
+    const move = this.data.move;
+    const data: MselPageDraftDialogData = {
+      mselId: this.data.mselId,
+      name: 'the situation briefing',
+      content: move.situationDescription ?? '',
+      title: `Write move ${move.moveNumber}'s situation briefing with AI`,
+      about:
+        "Writes from the MSEL's scenario, the moves, and the injects before this move, keeping clear of what its own injects bring",
+      write: (instruction) =>
+        this.mselDataService.draftMoveSituation(this.data.mselId, {
+          moveId: move.id,
+          moveNumber: move.moveNumber,
+          description: move.description,
+          situationTime: move.situationTime,
+          situationDescription: move.situationDescription,
+          instruction,
+        }),
+    };
+    this.dialog
+      .open<MselPageDraftDialogComponent, MselPageDraftDialogData, string>(
+        MselPageDraftDialogComponent,
+        { width: '95vw', maxWidth: '1600px', data },
+      )
+      .afterClosed()
+      .subscribe((html) => {
+        if (html) {
+          move.situationDescription = html;
+        }
+      });
   }
 
   /**
