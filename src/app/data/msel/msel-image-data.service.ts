@@ -4,7 +4,11 @@
 import { Injectable, OnDestroy, inject } from '@angular/core';
 import { Observable, of } from 'rxjs';
 import { catchError, map, shareReplay, take, tap } from 'rxjs/operators';
-import { Msel, MselImageService } from 'src/app/generated/blueprint.api';
+import {
+  Msel,
+  MselImagePreview,
+  MselImageService,
+} from 'src/app/generated/blueprint.api';
 import { MselDataService } from './msel-data.service';
 
 // The image endpoint needs the bearer token, so an <img src> can't load it.
@@ -36,7 +40,8 @@ export class MselImageDataService implements OnDestroy {
       url$: Observable<string | null>;
       url?: string;
     } = { key, url$: null };
-    entry.url$ = this.mselImageService.getMselImage(msel.id).pipe(
+    // the key on the URL, so a browser cache keyed by URL misses once the image changes
+    entry.url$ = this.mselImageService.getMselImage(msel.id, key).pipe(
       map((blob: Blob) => (entry.url = URL.createObjectURL(blob))),
       // A missing or unreadable image leaves the card on its generated pattern.
       catchError(() => of(null)),
@@ -51,6 +56,39 @@ export class MselImageDataService implements OnDestroy {
       take(1),
       tap((msel) => this.updateStore(msel)),
     );
+  }
+
+  // a picture made from the MSEL's scenario, and what the planner asks for, replaces the one it has, so the cached URL goes
+  generateImage(mselId: string, prompt?: string): Observable<Msel> {
+    return this.mselImageService
+      .generateMselImage(mselId, { prompt: prompt || null })
+      .pipe(
+        take(1),
+        tap((msel: Msel) => {
+          this.revoke(mselId);
+          this.updateStore(msel);
+        }),
+      );
+  }
+
+  // a new picture made the same way, but not saved, so the planner sees it before keeping it
+  previewImage(mselId: string, prompt?: string): Observable<MselImagePreview> {
+    return this.mselImageService
+      .previewMselImage(mselId, { prompt: prompt || null })
+      .pipe(take(1));
+  }
+
+  // a previewed picture kept: saved as an upload is, so it passes the same checks
+  saveImage(mselId: string, dataUri: string): Observable<Msel> {
+    const [head, base64] = dataUri.split(',', 2);
+    const type = /data:([^;]+)/.exec(head)?.[1] ?? 'image/png';
+    const bytes = Uint8Array.from(atob(base64 ?? ''), (c) => c.charCodeAt(0));
+    const file = new File(
+      [bytes],
+      `msel-image.${type.split('/')[1] ?? 'png'}`,
+      { type },
+    );
+    return this.setImage(mselId, file).pipe(tap(() => this.revoke(mselId)));
   }
 
   deleteImage(mselId: string): Observable<Msel> {
