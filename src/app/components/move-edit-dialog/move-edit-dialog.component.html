@@ -107,6 +107,17 @@ project root for license information.
             "
           >
             Situation Description
+            @if (data.mselId && canUseAi()) {
+              <button
+                mat-icon-button
+                type="button"
+                (click)="writeSituationWithAi()"
+                title="Write the situation briefing with AI"
+                aria-label="Write the situation briefing with AI"
+              >
+                <mat-icon class="mdi-24px" fontIcon="mdi-creation" />
+              </button>
+            }
           </p>
           <div>
             <angular-editor

@@ -29,16 +29,17 @@ import { MatSelect } from '@angular/material/select';
 import { MatOption } from '@angular/material/autocomplete';
 import { MatCheckbox } from '@angular/material/checkbox';
 import { MatButton } from '@angular/material/button';
-import { AccessNetworksComponent } from '../msel-networks/access-networks.component';
 
 const MIN_NAME_LENGTH = 3;
 
+import { AccessNetworksComponent } from '../msel-networks/access-networks.component';
+import { ProfileWriterComponent } from '../profile-writer/profile-writer.component';
+import { PermissionDataService } from 'src/app/data/permission/permission-data.service';
 @Component({
   selector: 'app-team-edit-dialog',
   templateUrl: './team-edit-dialog.component.html',
   styleUrls: ['./team-edit-dialog.component.scss'],
   imports: [
-    AccessNetworksComponent,
     CrucibleDialogComponent,
     CrucibleDialogContentDirective,
     MatFormField,
@@ -52,10 +53,18 @@ const MIN_NAME_LENGTH = 3;
     MatOption,
     MatHint,
     MatCheckbox,
+    ProfileWriterComponent,
     MatButton,
+    AccessNetworksComponent,
   ],
 })
 export class TeamEditDialogComponent {
+  private permissionDataService = inject(PermissionDataService);
+
+  // AI is a permission of its own, on top of editing
+  canUseAi(): boolean {
+    return this.permissionDataService.canUseAi();
+  }
   data = inject(MAT_DIALOG_DATA);
 
   readonly editComplete = output<any>();
@@ -137,6 +146,12 @@ export class TeamEditDialogComponent {
   /**
    * Saves the current team
    */
+  // a profile written with AI replaces the description, and is saved as an edited one is
+  useProfile(html: string) {
+    this.descriptionFormControl.setValue(html);
+    this.saveTeam('description');
+  }
+
   saveTeam(changedField): void {
     switch (changedField) {
       case 'name':

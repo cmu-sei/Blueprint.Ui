@@ -26,14 +26,15 @@ import {
 } from '@angular/material/input';
 import { MatButton } from '@angular/material/button';
 import { AngularEditorModule } from '@kolkov/angular-editor';
-import { AccessNetworksComponent } from '../msel-networks/access-networks.component';
 
+import { AccessNetworksComponent } from '../msel-networks/access-networks.component';
+import { ProfileWriterComponent } from '../profile-writer/profile-writer.component';
+import { PermissionDataService } from 'src/app/data/permission/permission-data.service';
 @Component({
   selector: 'app-organization-edit-dialog',
   templateUrl: './organization-edit-dialog.component.html',
   styleUrls: ['./organization-edit-dialog.component.scss'],
   imports: [
-    AccessNetworksComponent,
     CrucibleDialogComponent,
     CrucibleDialogContentDirective,
     MatFormField,
@@ -45,9 +46,17 @@ import { AccessNetworksComponent } from '../msel-networks/access-networks.compon
     MatHint,
     MatButton,
     AngularEditorModule,
+    ProfileWriterComponent,
+    AccessNetworksComponent,
   ],
 })
 export class OrganizationEditDialogComponent {
+  private permissionDataService = inject(PermissionDataService);
+
+  // AI is a permission of its own, on top of editing
+  canUseAi(): boolean {
+    return this.permissionDataService.canUseAi();
+  }
   data = inject(MAT_DIALOG_DATA);
 
   readonly editComplete = output<any>();
@@ -131,6 +140,12 @@ export class OrganizationEditDialogComponent {
   /**
    * Saves the current organization
    */
+  // a profile written with AI replaces the description, and is saved as an edited one is
+  useProfile(html: string) {
+    this.descriptionFormControl.setValue(html);
+    this.saveOrganization('description');
+  }
+
   saveOrganization(changedField): void {
     switch (changedField) {
       case 'name':
