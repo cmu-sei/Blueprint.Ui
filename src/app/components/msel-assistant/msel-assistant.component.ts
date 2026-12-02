@@ -25,6 +25,7 @@ import { ScenarioEventDataService } from 'src/app/data/scenario-event/scenario-e
 import { DataValueDataService } from 'src/app/data/data-value/data-value-data.service';
 import { DataFieldDataService } from 'src/app/data/data-field/data-field-data.service';
 import { MselTechniqueDataService } from 'src/app/data/msel-technique/msel-technique-data.service';
+import { MselPageDataService } from 'src/app/data/msel-page/msel-page-data.service';
 import {
   MselAssistMessage,
   MselChange,
@@ -38,13 +39,16 @@ export interface AssistTurn {
   role: 'planner' | 'assistant';
   text: string;
   question?: string;
-  changes?: { change: MselChange; keep: boolean }[];
+  // each change with what it writes, read once when the answer comes, not on every check of the view
+  changes?: {
+    change: MselChange;
+    keep: boolean;
+    preview: { label: string; text: string }[];
+  }[];
   warnings?: string[];
   results?: MselChangeResult[];
   error?: string;
 }
-
-import { MselPageDataService } from 'src/app/data/msel-page/msel-page-data.service';
 
 @Component({
   selector: 'app-msel-assistant',
@@ -147,6 +151,7 @@ export class MselAssistantComponent {
             changes: (result.changes ?? []).map((change) => ({
               change,
               keep: true,
+              preview: this.preview(change),
             })),
             warnings: result.warnings ?? [],
           });
@@ -199,6 +204,8 @@ export class MselAssistantComponent {
       return;
     }
     this.isApplying = true;
+    // the conversation this apply belongs to; once the planner opens another MSEL it is gone, and so is its busy flag
+    const turns = this.turns;
     // an article's SVG graphics become PNG, which Blueprint's own views show
     for (const change of changes) {
       for (const [column, value] of Object.entries(change.values ?? {})) {
@@ -206,8 +213,7 @@ export class MselAssistantComponent {
       }
     }
     // the planner may have opened another MSEL while the graphics were drawn
-    if (mselId !== this.mselId()) {
-      this.isApplying = false;
+    if (this.turns !== turns) {
       return;
     }
     this.mselDataService
@@ -216,10 +222,17 @@ export class MselAssistantComponent {
       .subscribe({
         next: (result) => {
           turn.results = result.results ?? [];
+          // an answer for a MSEL the planner has left loads nothing into the stores the open MSEL shows
+          if (this.turns !== turns) {
+            return;
+          }
           this.isApplying = false;
-          this.reload(mselId);
+          this.reload(mselId, changes);
         },
         error: (err) => {
+          if (this.turns !== turns) {
+            return;
+          }
           turn.error = this.getErrorMessage(
             err,
             'The changes could not be applied.',
@@ -230,7 +243,7 @@ export class MselAssistantComponent {
   }
 
   // the lists the changes touch, so every tab shows them without a page refresh
-  private reload(mselId: string) {
+  private reload(mselId: string, changes: MselChange[]) {
     // an integration turned on shows on the Info tab and in the rail
     this.mselDataService.loadById(mselId);
     this.teamDataService.loadByMsel(mselId);
@@ -248,7 +261,10 @@ export class MselAssistantComponent {
     this.mselTechniqueDataService.loadByMsel(mselId);
     // pages added or rewritten, and a scoring model authored, show on the Info and Scoring Model tabs
     this.mselPageDataService.loadByMsel(mselId);
-    this.mselDataService.scoringModelChanged$.next(mselId);
+    // only a change that can author the scoring model reloads it, since reloading drops an editor's unsaved edits
+    if (changes.some((c) => c.op === 'integration.add' || !!c.preset)) {
+      this.mselDataService.scoringModelChanged$.next(mselId);
+    }
   }
 
   onKeydown(event: KeyboardEvent) {

@@ -67,7 +67,7 @@ project root for license information.
                     >{{ item.change.label }}</mat-checkbox
                   >
                   <!-- what the change writes, as text, so it can be read before it replaces anything -->
-                  @if (preview(item.change); as written) {
+                  @if (item.preview; as written) {
                     @if (written.length) {
                       <details class="preview">
                         <summary>Show what it writes</summary>
