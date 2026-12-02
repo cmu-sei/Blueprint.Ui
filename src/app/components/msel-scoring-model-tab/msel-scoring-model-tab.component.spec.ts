@@ -283,17 +283,25 @@ describe('MselScoringModelTabComponent', () => {
       screen.getByText('Changes have not been saved!'),
     ).toBeInTheDocument();
 
-    // the MSEL loaded again while the link is unsaved keeps the planner's choice
-    TestBed.inject(MselStore).update('msel-1', { description: 'Reloaded' });
+    // the MSEL loaded again while the link is unsaved takes what else changed, and keeps the planner's choice
+    const tab = fixture.componentInstance as unknown as {
+      msel: { description?: string; citeScoringModelId?: string };
+      cancelChanges: () => void;
+    };
+    const chosen = tab.msel.citeScoringModelId;
+    TestBed.inject(MselStore).update('msel-1', {
+      description: 'Reloaded',
+      citeScoringModelId: null,
+    });
     fixture.detectChanges();
+    expect(tab.msel.description).toBe('Reloaded');
+    expect(tab.msel.citeScoringModelId).toBe(chosen);
     expect(
       screen.getByText('Changes have not been saved!'),
     ).toBeInTheDocument();
 
     // once the edit is cancelled, the model authored meanwhile is loaded
-    (
-      fixture.componentInstance as unknown as { cancelChanges: () => void }
-    ).cancelChanges();
+    tab.cancelChanges();
     expect(scoringModelApi.getMselScoringModel.mock.calls.length).toBe(
       loads + 2,
     );
