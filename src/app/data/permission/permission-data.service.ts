@@ -73,7 +73,10 @@ export class PermissionDataService {
     return this.hasPermission(SystemPermission.ViewAiCosts);
   }
 
+  // ViewAiCosts only adds dollar estimates to the AI usage tables; it opens no section of the Administration page
   canViewAdministration() {
-    return this._permissions.some((y) => y.startsWith('View'));
+    return this._permissions.some(
+      (y) => y.startsWith('View') && y !== SystemPermission.ViewAiCosts,
+    );
   }
 }
