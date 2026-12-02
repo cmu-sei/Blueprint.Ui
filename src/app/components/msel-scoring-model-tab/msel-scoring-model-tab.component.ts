@@ -107,11 +107,12 @@ export class MselScoringModelTabComponent implements OnInit, OnDestroy {
         }
         const isNewMsel = this.msel.id !== msel.id;
         Object.assign(this.originalMsel, msel);
-        // the same MSEL loaded again (by Ask AI or a finished build) does not overwrite a link the planner has not saved
-        if (!isNewMsel && this.hasPendingChanges()) {
-          return;
-        }
-        Object.assign(this.msel, msel);
+        // the same MSEL loaded again (by Ask AI or a finished build) takes everything new but a link the planner has not saved
+        const unsavedLink =
+          !isNewMsel && this.hasPendingChanges()
+            ? { citeScoringModelId: this.msel.citeScoringModelId }
+            : {};
+        Object.assign(this.msel, msel, unsavedLink);
         if (isNewMsel) {
           this.isChanged = false;
           this.loadAuthoredScoringModel(msel.id);
@@ -239,6 +240,7 @@ export class MselScoringModelTabComponent implements OnInit, OnDestroy {
           this.isChanged = false;
           this.mselDataService.setAsDates(msel);
           this.mselDataService.updateStore(msel);
+          this.reloadIfClean();
         },
         // the edit stays up to be retried
         error: (err: HttpErrorResponse) => {
@@ -257,6 +259,12 @@ export class MselScoringModelTabComponent implements OnInit, OnDestroy {
 
   // a model authored while the planner had unsaved edits, loaded once they are gone
   private reloadWhenClean = false;
+
+  // the planner saved the authored model, which is now the one there is
+  authoredSaved(model: MselScoringModel | null) {
+    this.authoredScoringModel = model;
+    this.reloadWhenClean = false;
+  }
 
   private reloadIfClean() {
     if (this.reloadWhenClean && !this.hasPendingChanges() && this.msel.id) {
