@@ -93,7 +93,8 @@ export class MselScoringModelTabComponent implements OnInit, OnDestroy {
     this.mselDataService.scoringModelChanged$
       .pipe(takeUntil(this.unsubscribe$))
       .subscribe((mselId) => {
-        if (mselId === this.msel.id) {
+        // the planner's unsaved edits are not dropped for it; they save over it or are cancelled as usual
+        if (mselId === this.msel.id && !this.hasPendingChanges()) {
           this.loadAuthoredScoringModel(mselId);
         }
       });

@@ -1,6 +1,7 @@
 // Copyright 2026 Carnegie Mellon University. All Rights Reserved.
 // Released under a MIT (SEI)-style license. See LICENSE.md in the project root for license information.
 
+import { MselDataService } from 'src/app/data/msel/msel-data.service';
 import { describe, it, expect, vi } from 'vitest';
 import { Component, input, output } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -253,6 +254,34 @@ describe('MselScoringModelTabComponent', () => {
     expect(
       screen.queryByText('Changes have not been saved!'),
     ).not.toBeInTheDocument();
+  });
+
+  /**
+   * Verifies: a scoring model authored elsewhere (a build or Ask AI) is loaded again, but not over unsaved edits.
+   * Interacts with: MselDataService.scoringModelChanged$, MselScoringModelService.getMselScoringModel (stub).
+   * Data: a notice for msel-1 with nothing pending, then one with a link chosen but not saved.
+   */
+  it('reloads an authored model unless edits are unsaved', async () => {
+    const { fixture, scoringModelApi } = await renderTab();
+    const changed = TestBed.inject(MselDataService).scoringModelChanged$;
+    const loads = scoringModelApi.getMselScoringModel.mock.calls.length;
+
+    changed.next('msel-1');
+    expect(scoringModelApi.getMselScoringModel.mock.calls.length).toBe(
+      loads + 1,
+    );
+
+    const select = await linkSelect(fixture);
+    await select.open();
+    await select.clickOptions({ text: 'NCISS' });
+    fixture.detectChanges();
+    changed.next('msel-1');
+    expect(scoringModelApi.getMselScoringModel.mock.calls.length).toBe(
+      loads + 1,
+    );
+    expect(
+      screen.getByText('Changes have not been saved!'),
+    ).toBeInTheDocument();
   });
 
   /**
