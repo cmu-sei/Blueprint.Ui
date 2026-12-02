@@ -3,6 +3,7 @@
 // project root for license information.
 
 import { Component, DestroyRef, inject } from '@angular/core';
+import { v4 as uuidv4 } from 'uuid';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatDialogRef, MAT_DIALOG_DATA } from '@angular/material/dialog';
 import { forkJoin, interval, Subscription } from 'rxjs';
@@ -569,7 +570,8 @@ export class MselDraftDialogComponent {
   // the MSEL's id is chosen here, so the dialog closes and the MSEL's page opens at once while it is created
   create() {
     this.isCreating = true;
-    const mselId = crypto.randomUUID();
+    // uuid, as the rest of the app uses: crypto.randomUUID exists only over HTTPS or on localhost
+    const mselId = uuidv4();
     this.buildService.create({
       mselId,
       templateMselId: this.result.templateMselId,
