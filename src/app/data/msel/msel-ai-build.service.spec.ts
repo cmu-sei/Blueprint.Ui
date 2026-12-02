@@ -263,6 +263,26 @@ describe('MselAiBuildService', () => {
   });
 
   /**
+   * Verifies: an article or profile whose answer has no HTML is not saved again, so the text the API saved is not
+   * overwritten with an empty one.
+   * Interacts with: MselBuildService writeMselArticle, saveMselArticle, writeMselProfile, saveMselProfile.
+   * Data: an article and a profile answer without html.
+   */
+  it('does not save an article or profile again when its answer has no HTML', async () => {
+    const { service, api } = setup({
+      writeMselArticle: vi.fn(() => of({ fieldName: 'Description' })),
+      writeMselProfile: vi.fn(() => of({ html: null })),
+    });
+
+    service.run('msel-1');
+    await settle();
+
+    expect(api.writeMselArticle).toHaveBeenCalled();
+    expect(api.saveMselArticle).not.toHaveBeenCalled();
+    expect(api.saveMselProfile).not.toHaveBeenCalled();
+  });
+
+  /**
    * Verifies: a row whose text fails stops the run before the finish too, even with every article and profile written,
    * so the planner can try it again or finish without it.
    * Interacts with: MselBuildService.writeMselRow, finishMselBuild.

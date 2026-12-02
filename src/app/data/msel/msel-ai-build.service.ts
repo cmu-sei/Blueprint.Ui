@@ -451,8 +451,9 @@ export class MselAiBuildService {
           map((png) => ({ html: written.html, png })),
         ),
       ),
+      // nothing written, or nothing to convert, leaves the saved text alone: an empty answer must not overwrite it
       mergeMap(({ html, png }) =>
-        png === html
+        !html || !png || png === html
           ? of(null)
           : isArticle
             ? this.api.saveMselArticle(mselId, item.id, connectionId, {
