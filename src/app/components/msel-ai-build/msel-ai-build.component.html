@@ -107,9 +107,11 @@ project root for license information or contact permission@sei.cmu.edu for full 
           </button>
         }
       } @else if (canEdit()) {
-        <button matButton="outlined" type="button" (click)="discardDraft()">
-          Discard draft
-        </button>
+        @if (canDiscard()) {
+          <button matButton="outlined" type="button" (click)="discardDraft()">
+            Discard draft
+          </button>
+        }
         @if (canUseAi()) {
           @if ((remaining()?.stage ?? stage()) === 'Articles' && left()) {
             <button matButton="outlined" type="button" (click)="finishNow()">
