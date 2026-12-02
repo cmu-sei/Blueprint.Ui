@@ -282,6 +282,21 @@ describe('MselScoringModelTabComponent', () => {
     expect(
       screen.getByText('Changes have not been saved!'),
     ).toBeInTheDocument();
+
+    // the MSEL loaded again while the link is unsaved keeps the planner's choice
+    TestBed.inject(MselStore).update('msel-1', { description: 'Reloaded' });
+    fixture.detectChanges();
+    expect(
+      screen.getByText('Changes have not been saved!'),
+    ).toBeInTheDocument();
+
+    // once the edit is cancelled, the model authored meanwhile is loaded
+    (
+      fixture.componentInstance as unknown as { cancelChanges: () => void }
+    ).cancelChanges();
+    expect(scoringModelApi.getMselScoringModel.mock.calls.length).toBe(
+      loads + 2,
+    );
   });
 
   /**
