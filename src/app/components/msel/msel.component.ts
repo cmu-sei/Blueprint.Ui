@@ -28,7 +28,7 @@ import { DataOptionDataService } from 'src/app/data/data-option/data-option-data
 import { DataValueDataService } from 'src/app/data/data-value/data-value-data.service';
 import { InvitationDataService } from 'src/app/data/invitation/invitation-data.service';
 import { MoveDataService } from 'src/app/data/move/move-data.service';
-import { MselDataService } from 'src/app/data/msel/msel-data.service';
+import { MselDataService, MselPlus } from 'src/app/data/msel/msel-data.service';
 import { MselQuery } from 'src/app/data/msel/msel.query';
 import { MselPageDataService } from 'src/app/data/msel-page/msel-page-data.service';
 import { MselTechniqueDataService } from 'src/app/data/msel-technique/msel-technique-data.service';
@@ -140,6 +140,15 @@ export class MselComponent implements OnDestroy {
   canUseAi(): boolean {
     return this.permissionDataService.canUseAi();
   }
+
+  // the AI build and Ask AI change the MSEL, so its owners and editors may use them, as the API allows, as well as a
+  // caller with EditMsels; a planner with CreateMsels owns the MSEL they drafted
+  canChangeThisMsel(): boolean {
+    if (this.canEditMsel()) {
+      return true;
+    }
+    return this.mselRoles.hasRole(this.loggedInUserId(), '').editor;
+  }
   private activatedRoute = inject(ActivatedRoute);
   private router = inject(Router);
   private cardDataService = inject(CardDataService);
@@ -233,6 +242,8 @@ export class MselComponent implements OnDestroy {
   ]);
   private unsubscribe$ = new Subject();
   private msel: Msel = { name: '' };
+  // the active MSEL with its role checks; the store holds plain objects
+  private mselRoles = new MselPlus();
   selectedTab = '';
   defaultTab = 'Info';
   selectedIndex = 1;
@@ -312,6 +323,7 @@ export class MselComponent implements OnDestroy {
       .subscribe((msel) => {
         if (msel) {
           this.msel = msel;
+          this.mselRoles = Object.assign(new MselPlus(), msel);
           // a saved tab this MSEL's settings hide (CITE, Player or Gallery not used) would show nothing
           this.keepSelectedTabShown(this.getTabListItems());
         } else {

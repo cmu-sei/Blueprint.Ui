@@ -36,7 +36,7 @@ project root for license information or contact permission@sei.cmu.edu for full 
         }
       </mat-list>
       <div class="bottom-div">
-        @if (canEditMsel() && canUseAi()) {
+        @if (canChangeThisMsel() && canUseAi()) {
           <button
             mat-icon-button
             title="Ask AI"
@@ -128,7 +128,7 @@ project root for license information or contact permission@sei.cmu.edu for full 
         <div class="bottom-div">
           <div class="admin-and-collapse">
             <div class="admin-section">
-              @if (canEditMsel() && canUseAi()) {
+              @if (canChangeThisMsel() && canUseAi()) {
                 <button
                   mat-icon-button
                   title="Ask AI"
@@ -175,7 +175,7 @@ project root for license information or contact permission@sei.cmu.edu for full 
       }
     </mat-drawer>
   }
-  @if (assistantOpen && canEditMsel() && selectedMselId) {
+  @if (assistantOpen && canChangeThisMsel() && selectedMselId) {
     <mat-drawer
       mode="side"
       position="end"
@@ -208,7 +208,7 @@ project root for license information or contact permission@sei.cmu.edu for full 
         [mselId]="selectedMselId"
         [mselName]="mselName"
         [stage]="aiDraftStage"
-        [canEdit]="canEditMsel()"
+        [canEdit]="canChangeThisMsel()"
         (discard)="deleteMsel($event)"
       />
       @if (selectedTab === 'Info') {
