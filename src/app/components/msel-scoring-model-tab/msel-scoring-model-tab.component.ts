@@ -93,9 +93,10 @@ export class MselScoringModelTabComponent implements OnInit, OnDestroy {
     this.mselDataService.scoringModelChanged$
       .pipe(takeUntil(this.unsubscribe$))
       .subscribe((mselId) => {
-        // the planner's unsaved edits are not dropped for it; they save over it or are cancelled as usual
-        if (mselId === this.msel.id && !this.hasPendingChanges()) {
-          this.loadAuthoredScoringModel(mselId);
+        // the planner's unsaved edits are not dropped for it: it is loaded once they are saved or cancelled
+        if (mselId === this.msel.id) {
+          this.reloadWhenClean = true;
+          this.reloadIfClean();
         }
       });
     (this.mselQuery.selectActive() as Observable<MselPlus>)
@@ -106,6 +107,10 @@ export class MselScoringModelTabComponent implements OnInit, OnDestroy {
         }
         const isNewMsel = this.msel.id !== msel.id;
         Object.assign(this.originalMsel, msel);
+        // the same MSEL loaded again (by Ask AI or a finished build) does not overwrite a link the planner has not saved
+        if (!isNewMsel && this.hasPendingChanges()) {
+          return;
+        }
         Object.assign(this.msel, msel);
         if (isNewMsel) {
           this.isChanged = false;
@@ -247,6 +252,17 @@ export class MselScoringModelTabComponent implements OnInit, OnDestroy {
   cancelChanges() {
     this.isChanged = false;
     Object.assign(this.msel, this.originalMsel);
+    this.reloadIfClean();
+  }
+
+  // a model authored while the planner had unsaved edits, loaded once they are gone
+  private reloadWhenClean = false;
+
+  private reloadIfClean() {
+    if (this.reloadWhenClean && !this.hasPendingChanges() && this.msel.id) {
+      this.reloadWhenClean = false;
+      this.loadAuthoredScoringModel(this.msel.id);
+    }
   }
 
   hasPendingChanges(): boolean {
