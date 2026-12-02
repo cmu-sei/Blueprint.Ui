@@ -557,7 +557,11 @@ export async function makeReel(
 ): Promise<MediaClip> {
   const notes: string[] = [];
   const support = await env.probe();
-  const line = result.lines[0];
+  // the first line that was voiced: makeMedia checks only that one was
+  const line = (result.lines ?? []).find((l) => !!l.audio);
+  if (!line) {
+    throw new Error('Nothing was voiced.');
+  }
   const post = result.post
     ? `<p><font ${FONT_ATTRS}>${escapeHtml(result.post)}</font></p>`
     : '';
@@ -1108,6 +1112,13 @@ export function browserMedia(): MediaEnv {
         if (encoder.encodeQueueSize > 8) {
           await new Promise((resolve) => setTimeout(resolve, 0));
         }
+      }
+      // an encoder that failed rejects flush with its own InvalidStateError, which would hide the real failure
+      if (failure) {
+        if (encoder.state !== 'closed') {
+          encoder.close();
+        }
+        throw failure;
       }
       await encoder.flush();
       encoder.close();
