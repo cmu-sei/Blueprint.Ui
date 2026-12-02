@@ -251,7 +251,7 @@ export class MselAiBuildService {
     this.runs.set(mselId, run);
   }
 
-  // finishes with the articles and profiles that were written, leaving out any that failed
+  // finishes with the rows, articles and profiles that were written, leaving out any that failed
   finishNow(mselId: string) {
     if (this.isRunning(mselId)) {
       return;
@@ -272,7 +272,12 @@ export class MselAiBuildService {
         .pipe(
           mergeMap(() => this.api.getMselBuildStatus(mselId)),
           mergeMap((status) =>
-            this.finish(mselId, { ...status, articles: [], profiles: [] }),
+            this.finish(mselId, {
+              ...status,
+              injects: [],
+              articles: [],
+              profiles: [],
+            }),
           ),
         )
         .subscribe({
@@ -460,13 +465,17 @@ export class MselAiBuildService {
     );
   }
 
-  // an article or profile that failed stops the run before the finish, to try again or finish without it
+  // a row, article or profile that failed stops the run before the finish, to try again or finish without it
   private finish(mselId: string, status: MselBuildStatus): Observable<unknown> {
     if (!status.stage) {
       this.done(mselId, status);
       return of(status);
     }
-    if (status.articles?.length || status.profiles?.length) {
+    if (
+      status.injects?.length ||
+      status.articles?.length ||
+      status.profiles?.length
+    ) {
       this.patch(mselId, {
         running: false,
         step: 'stopped',

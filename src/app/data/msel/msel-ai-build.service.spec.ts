@@ -40,7 +40,7 @@ function setup(
       articles: [],
       profiles: [],
     },
-    { ...ARTICLES, articles: [], profiles: [] },
+    { ...ARTICLES, injects: [], articles: [], profiles: [] },
   ];
   const stub = {
     getMselBuildStatus: vi.fn(() =>
@@ -260,6 +260,33 @@ describe('MselAiBuildService', () => {
       errors: ['Cables cut: The model declined.'],
     });
     expect(last().remaining.articles).toHaveLength(1);
+  });
+
+  /**
+   * Verifies: a row whose text fails stops the run before the finish too, even with every article and profile written,
+   * so the planner can try it again or finish without it.
+   * Interacts with: MselBuildService.writeMselRow, finishMselBuild.
+   * Data: the row call fails; the status after it still lists the row and no articles or profiles.
+   */
+  it('stops before the finish when only a row fails', async () => {
+    const { service, api, last } = setup({
+      writeMselRow: vi.fn(() =>
+        throwError(() => ({ error: { title: 'The model declined.' } })),
+      ),
+      getMselBuildStatus: vi
+        .fn()
+        .mockReturnValueOnce(
+          of({ mselId: 'msel-1', stage: 'Articles', ...ARTICLES }),
+        )
+        .mockReturnValueOnce(of({ ...ARTICLES, articles: [], profiles: [] })),
+    });
+
+    service.run('msel-1');
+    await settle();
+
+    expect(api.finishMselBuild).not.toHaveBeenCalled();
+    expect(last()).toMatchObject({ step: 'stopped', running: false });
+    expect(last().remaining.injects).toHaveLength(1);
   });
 
   /**
