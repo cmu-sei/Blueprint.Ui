@@ -2,7 +2,14 @@
 // Released under a MIT (SEI)-style license. See LICENSE.md in the
 // project root for license information.
 
-import { Component, effect, inject, input, output } from '@angular/core';
+import {
+  Component,
+  DestroyRef,
+  effect,
+  inject,
+  input,
+  output,
+} from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { take } from 'rxjs/operators';
@@ -93,6 +100,8 @@ export class MselAssistantComponent {
   private conversationMselId: string | undefined;
 
   constructor() {
+    // a panel that is closed starts no reloads: an answer that comes after belongs to a conversation that is gone
+    inject(DestroyRef).onDestroy(() => (this.turns = []));
     effect(() => {
       const mselId = this.mselId();
       if (mselId !== this.conversationMselId) {

@@ -372,6 +372,23 @@ describe('MselAssistantComponent', () => {
    * Interacts with: MselDataService.applyAssistantChanges answering late, the data services' loaders.
    * Data: an apply held back until the input is msel-2.
    */
+  it('loads nothing when an apply answers after the panel is closed', async () => {
+    const applied = new Subject<MselAssistApplyResult>();
+    const { fixture, loaders, user } = await renderAssistant(
+      undefined,
+      () => applied,
+    );
+    await askFor(user, 'Add a CERT team');
+    await user.click(screen.getByRole('button', { name: /Apply/ }));
+
+    fixture.destroy();
+    applied.next({ results: [] });
+
+    for (const load of Object.values(loaders)) {
+      expect(load).not.toHaveBeenCalled();
+    }
+  });
+
   it('loads nothing when an apply answers after another MSEL is opened', async () => {
     const applied = new Subject<MselAssistApplyResult>();
     const { fixture, loaders, user } = await renderAssistant(
