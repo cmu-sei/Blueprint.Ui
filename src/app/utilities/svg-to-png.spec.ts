@@ -39,6 +39,21 @@ describe('svgImagesToPng', () => {
   });
 
   /**
+   * Verifies: a leading style block stays in the value; read as a document, it would move to the head and be lost.
+   * Interacts with: the rasterize function.
+   * Data: a <style> before the article's table, with one SVG image.
+   */
+  it('keeps a leading style block', async () => {
+    const html = await svgImagesToPng(
+      `<style>p { color: #333; }</style><p><img src="${SVG}" width="80" height="80" alt="Logo"></p>`,
+      () => Promise.resolve('data:image/png;base64,AAAA'),
+    );
+
+    expect(html).toContain('<style>p { color: #333; }</style>');
+    expect(html).toContain('src="data:image/png;base64,AAAA"');
+  });
+
+  /**
    * Verifies: an image that cannot be drawn keeps its SVG, and the others are still converted.
    * Interacts with: a rasterize function that fails for one image.
    * Data: two SVG images, the first failing.

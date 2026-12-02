@@ -23,9 +23,9 @@ export async function svgImagesToPng(
   if (!html?.includes('data:image/svg+xml')) {
     return html;
   }
-  const document = new DOMParser().parseFromString(html, 'text/html');
+  const template = parseFragment(html);
   const images = Array.from(
-    document.querySelectorAll<HTMLImageElement>(SVG_IMAGE),
+    template.content.querySelectorAll<HTMLImageElement>(SVG_IMAGE),
   );
   await Promise.all(
     images.map(async (image) => {
@@ -41,7 +41,15 @@ export async function svgImagesToPng(
       }
     }),
   );
-  return document.body.innerHTML;
+  return template.innerHTML;
+}
+
+// read as a fragment in a template, not as a document: a document hoists a leading <style>, <meta>, <link> or <title> into its
+// <head>, which the value's body would then lose
+function parseFragment(html: string): HTMLTemplateElement {
+  const template = document.createElement('template');
+  template.innerHTML = html;
+  return template;
 }
 
 /** The SVG images an HTML value holds, so a caller can tell whether it needs converting. */
@@ -94,9 +102,11 @@ export async function shrinkPhotos(
   if (!html?.includes('data:image/jpeg')) {
     return html;
   }
-  const document = new DOMParser().parseFromString(html, 'text/html');
+  const template = parseFragment(html);
   const images = Array.from(
-    document.querySelectorAll<HTMLImageElement>('img[src^="data:image/jpeg"]'),
+    template.content.querySelectorAll<HTMLImageElement>(
+      'img[src^="data:image/jpeg"]',
+    ),
   );
   await Promise.all(
     images.map(async (image) => {
@@ -110,7 +120,7 @@ export async function shrinkPhotos(
       }
     }),
   );
-  return document.body.innerHTML;
+  return template.innerHTML;
 }
 
 /** The images Blueprint keeps: SVG drawn as PNG, and photos at the size articles show them. */
