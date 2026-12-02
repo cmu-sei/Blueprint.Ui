@@ -124,6 +124,8 @@ const COUNTS = [
   'characters',
   'inputTokens',
   'outputTokens',
+  'cacheReadTokens',
+  'cacheWriteTokens',
   'estimatedCostMicros',
 ] as const;
 
