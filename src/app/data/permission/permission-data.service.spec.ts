@@ -15,7 +15,10 @@ import { ApiStub } from 'src/app/test-utils/api-stub';
 const ALL_PERMISSIONS = Object.values(SystemPermission);
 // The View* permissions that open an admin section; ViewMsels opens none.
 const SECTION_VIEW_PERMISSIONS = ALL_PERMISSIONS.filter(
-  (p) => p.startsWith('View') && p !== SystemPermission.ViewMsels,
+  (p) =>
+    p.startsWith('View') &&
+    p !== SystemPermission.ViewMsels &&
+    p !== SystemPermission.ViewAiCosts,
 );
 const NON_VIEW_PERMISSIONS = ALL_PERMISSIONS.filter(
   (p) => !p.startsWith('View'),
@@ -161,6 +164,18 @@ describe('PermissionDataService', () => {
       expect(service.canViewAdministration()).toBe(true);
     },
   );
+
+  /**
+   * Verifies: ViewAiCosts alone does not open the administration area: it only adds costs to the AI usage tables.
+   * Interacts with: PermissionDataService.canViewAdministration.
+   * Data: ViewAiCosts only.
+   */
+  it('canViewAdministration is false with only ViewAiCosts', async () => {
+    const { service } = setup([SystemPermission.ViewAiCosts]);
+    await firstValueFrom(service.load());
+
+    expect(service.canViewAdministration()).toBe(false);
+  });
 
   /**
    * Verifies: ViewMsels alone opens the administration area, although no admin section is gated on it (current behavior).
