@@ -26,9 +26,6 @@ import {
   PageDraftResult,
   MoveDraftRequest,
   MoveDraftResult,
-  MselDraftImport,
-  MselDraftRequest,
-  MselDraftResult,
   MselImportResult,
   MselRole,
   MselService,
@@ -37,8 +34,6 @@ import {
   SteamfitterScenarioStartMode,
   Team,
   UserMselRole,
-  ArticleDraftRequest,
-  ArticleDraftResult,
   MselAssistApply,
   ProfileDraftRequest,
   ProfileDraftResult,
@@ -756,26 +751,8 @@ export class MselDataService {
       );
   }
 
-  // Drafting saves nothing, so the store is untouched until the draft is imported
-  draftMsel(request: MselDraftRequest): Observable<MselDraftResult> {
-    return this.mselService.draftMsel(request);
-  }
-
-  draftArticle(request: ArticleDraftRequest): Observable<ArticleDraftResult> {
-    return this.mselService.draftMselArticle(request);
-  }
-
   draftProfile(request: ProfileDraftRequest): Observable<ProfileDraftResult> {
     return this.mselService.draftProfile(request);
-  }
-
-  // Errors are left to the caller, which shows them in the import dialog
-  importDraft(draftImport: MselDraftImport): Observable<MselImportResult> {
-    return this.mselService
-      .importMselDraft(draftImport)
-      .pipe(
-        tap((result) => this.mselStore.upsert(result.msel.id, result.msel)),
-      );
   }
 
   setPageEvent(pageEvent: PageEvent) {
