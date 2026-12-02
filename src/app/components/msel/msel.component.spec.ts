@@ -772,4 +772,21 @@ describe('MselComponent', () => {
     ).not.toBeInTheDocument();
     expect(child(fixture, MselAssistantStub)).toBeUndefined();
   });
+
+  /**
+   * Verifies: the MSEL's own owner gets Ask AI and the AI build controls without EditMsels, as the API allows.
+   * Interacts with: MselPlus.hasRole, the Ask AI button, the AI draft banner (stub).
+   * Data: a MSEL created by the signed-in user, canEditMsel false.
+   */
+  it('offers Ask AI and the build to the MSEL owner without canEditMsel', async () => {
+    const { fixture } = await renderMsel({
+      canEditMsel: false,
+      msel: { ...MSEL, createdBy: 'user-me', aiDraftStage: 'Articles' },
+    });
+
+    expect(
+      screen.getAllByRole('button', { name: 'Ask AI' }).length,
+    ).toBeGreaterThan(0);
+    expect(child(fixture, MselAiBuildStub)?.canEdit()).toBe(true);
+  });
 });
