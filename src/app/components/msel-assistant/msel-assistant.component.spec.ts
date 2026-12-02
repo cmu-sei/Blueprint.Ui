@@ -330,16 +330,64 @@ describe('MselAssistantComponent', () => {
   });
 
   /**
-   * Verifies: after changes are applied, the tabs that load only when the MSEL changes are told to load the scoring model.
+   * Verifies: after CITE is turned on, which authors a scoring model, the tabs that load it only when the MSEL changes load it.
    * Interacts with: MselDataService.scoringModelChanged$.
-   * Data: one applied change on msel-1.
+   * Data: CITE turned on with a matrix on msel-1.
    */
-  it('asks the scoring model tabs to load again after applying', async () => {
+  it('asks the scoring model tabs to load again after turning on CITE', async () => {
+    const { scoringModelChanged, user } = await renderAssistant(() =>
+      of({
+        reply: 'Turning on CITE.',
+        changes: [
+          {
+            op: 'integration.add',
+            integration: 'Cite',
+            preset: 'Likelihood',
+            label: 'Use CITE with the likelihood matrix',
+          },
+        ],
+      }),
+    );
+    await askFor(user, 'Use CITE');
+    await user.click(screen.getByRole('button', { name: /Apply/ }));
+
+    expect(scoringModelChanged).toHaveBeenCalledWith('msel-1');
+  });
+
+  /**
+   * Verifies: a change that cannot touch the scoring model does not reload it, which would drop an editor's unsaved edits.
+   * Interacts with: MselDataService.scoringModelChanged$.
+   * Data: a team added.
+   */
+  it('leaves the scoring model alone after an unrelated change', async () => {
     const { scoringModelChanged, user } = await renderAssistant();
     await askFor(user, 'Add a CERT team');
     await user.click(screen.getByRole('button', { name: /Apply/ }));
 
-    expect(scoringModelChanged).toHaveBeenCalledWith('msel-1');
+    expect(scoringModelChanged).not.toHaveBeenCalled();
+  });
+
+  /**
+   * Verifies: an apply answered after the planner opened another MSEL loads nothing, so the open MSEL's lists keep its own data.
+   * Interacts with: MselDataService.applyAssistantChanges answering late, the data services' loaders.
+   * Data: an apply held back until the input is msel-2.
+   */
+  it('loads nothing when an apply answers after another MSEL is opened', async () => {
+    const applied = new Subject<MselAssistApplyResult>();
+    const { fixture, loaders, user } = await renderAssistant(
+      undefined,
+      () => applied,
+    );
+    await askFor(user, 'Add a CERT team');
+    await user.click(screen.getByRole('button', { name: /Apply/ }));
+
+    fixture.componentRef.setInput('mselId', 'msel-2');
+    fixture.detectChanges();
+    applied.next({ results: [] });
+
+    for (const load of Object.values(loaders)) {
+      expect(load).not.toHaveBeenCalled();
+    }
   });
 
   /**
