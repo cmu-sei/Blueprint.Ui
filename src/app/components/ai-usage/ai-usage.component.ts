@@ -83,9 +83,11 @@ export class AiUsageComponent {
       .getMselAiUsage(mselId)
       .pipe(take(1))
       .subscribe({
-        // counts can arrive as strings, so a MSEL with no AI calls ('0') shows no panel
-        next: (usage) =>
-          (this.usage = Number(usage?.calls) > 0 ? usage : undefined),
+        // counts can arrive as strings, so each is read as a number before the panel tests or words it
+        next: (usage) => {
+          const read = usage ? asNumbers(usage) : undefined;
+          this.usage = read?.calls > 0 ? read : undefined;
+        },
         // usage is extra information; without it the page is the same
         error: () => (this.usage = undefined),
       });
@@ -113,4 +115,28 @@ export class AiUsageComponent {
       ? 'under $0.01'
       : `$${(value / 1_000_000).toFixed(2)}`;
   }
+}
+
+const COUNTS = [
+  'calls',
+  'refused',
+  'images',
+  'characters',
+  'inputTokens',
+  'outputTokens',
+  'estimatedCostMicros',
+] as const;
+
+// each count as a number, the totals and each step's; an estimate that is not there stays null
+function asNumbers<T extends object>(value: T): T {
+  const read = { ...value } as Record<string, unknown>;
+  for (const key of COUNTS) {
+    if (read[key] !== null && read[key] !== undefined) {
+      read[key] = Number(read[key]);
+    }
+  }
+  if (Array.isArray(read.byOperation)) {
+    read.byOperation = (read.byOperation as object[]).map((o) => asNumbers(o));
+  }
+  return read as T;
 }

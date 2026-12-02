@@ -116,6 +116,26 @@ describe('AiUsageComponent', () => {
     expect(screen.queryByRole('heading', { name: 'AI usage' })).toBeNull();
   });
 
+  it('reads the refusal count written as a string', async () => {
+    await renderUsage(() =>
+      of({
+        ...USAGE,
+        refused: '1' as unknown as number,
+      }),
+    );
+    expect(screen.getByText(/1 was declined/)).toBeInTheDocument();
+  });
+
+  it('shows no refusal for a count of "0"', async () => {
+    await renderUsage(() =>
+      of({
+        ...USAGE,
+        refused: '0' as unknown as number,
+      }),
+    );
+    expect(screen.queryByText(/declined/)).toBeNull();
+  });
+
   it('reads a call count of "1" as one call', async () => {
     await renderUsage(() => of({ ...USAGE, calls: '1' as unknown as number }));
     expect(screen.getByText(/1 call to AI models/)).toBeInTheDocument();
