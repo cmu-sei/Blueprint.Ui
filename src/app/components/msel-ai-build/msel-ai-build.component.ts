@@ -64,6 +64,8 @@ export class MselAiBuildComponent {
   // the MSEL's aiDraftStage: Injects, Articles or Finish while it is not built
   readonly stage = input<string | null | undefined>(undefined);
   readonly canEdit = input<boolean>(false);
+  // discarding deletes the MSEL, which only its owners and a caller with EditMsels may do
+  readonly canDiscard = input<boolean>(false);
   readonly discard = output<string>();
 
   readonly build = signal<MselAiBuild | undefined>(undefined);

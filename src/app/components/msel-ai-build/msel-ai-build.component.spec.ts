@@ -48,6 +48,7 @@ async function renderBanner(
   },
   confirmed = true,
   system: SystemPermission[] = [SystemPermission.UseAi],
+  canDiscard = true,
 ) {
   const build$ = new BehaviorSubject<MselAiBuild>(build);
   // who is building, as the build service hears it; the saved status says so when the page opens
@@ -77,7 +78,13 @@ async function renderBanner(
         useValue: { getValue: () => ({ id: 'me' }) },
       },
     ],
-    inputs: { mselId: 'msel-1', mselName: 'Deep Bite', stage, canEdit: true },
+    inputs: {
+      mselId: 'msel-1',
+      mselName: 'Deep Bite',
+      stage,
+      canEdit: true,
+      canDiscard,
+    },
     on: { discard },
   });
   return {
@@ -314,6 +321,24 @@ describe('MselAiBuildComponent', () => {
    * Interacts with: PermissionDataService (no UseAi).
    * Data: Grace Hopper building msel-1.
    */
+  it('offers no Discard draft to an editor who may not delete the MSEL', async () => {
+    await renderBanner(
+      'Articles',
+      undefined,
+      undefined,
+      true,
+      [SystemPermission.UseAi],
+      false,
+    );
+
+    expect(
+      screen.queryByRole('button', { name: 'Discard draft' }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Continue drafting' }),
+    ).toBeInTheDocument();
+  });
+
   it('offers no Take over without UseAi', async () => {
     await renderBanner(
       'Articles',

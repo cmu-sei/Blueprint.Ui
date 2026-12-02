@@ -178,6 +178,7 @@ class MselAiBuildStub {
   readonly mselName = input<string>(undefined);
   readonly stage = input<string>(undefined);
   readonly canEdit = input<boolean>(undefined);
+  readonly canDiscard = input<boolean>(undefined);
   readonly discard = output<string>();
 }
 
@@ -434,6 +435,9 @@ describe('MselComponent', () => {
       queryParams: { msel: 'msel-9' },
       queryParamsHandling: 'merge',
     });
+    expect(TestBed.inject(SignalRService).selectMsel).toHaveBeenCalledWith(
+      'msel-9',
+    );
   });
 
   /**
@@ -788,5 +792,6 @@ describe('MselComponent', () => {
       screen.getAllByRole('button', { name: 'Ask AI' }).length,
     ).toBeGreaterThan(0);
     expect(child(fixture, MselAiBuildStub)?.canEdit()).toBe(true);
+    expect(child(fixture, MselAiBuildStub)?.canDiscard()).toBe(true);
   });
 });

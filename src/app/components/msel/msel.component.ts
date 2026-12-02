@@ -83,15 +83,14 @@ import { MselScoringModelTabComponent } from '../msel-scoring-model-tab/msel-sco
 import { MselCasterTabComponent } from '../msel-caster-tab/msel-caster-tab.component';
 import { reloadOnReconnect } from 'src/app/services/hub-reconnect.service';
 import { PermissionDataService } from 'src/app/data/permission/permission-data.service';
+import { PlayerApplicationDataService } from 'src/app/data/player-application/player-application-data.service';
+import { SignalRService } from 'src/app/services/signalr.service';
 
 const ASSISTANT_DEFAULT_WIDTH = 420;
 const ASSISTANT_MIN_WIDTH = 320;
 // never so wide the tabs have no room
 const ASSISTANT_MAX_VIEWPORT_SHARE = 0.8;
 const ASSISTANT_WIDTH_KEY = 'blueprint.askAiPanelWidth';
-
-import { PlayerApplicationDataService } from 'src/app/data/player-application/player-application-data.service';
-import { SignalRService } from 'src/app/services/signalr.service';
 
 @Component({
   selector: 'app-msel',
@@ -143,6 +142,14 @@ export class MselComponent implements OnDestroy {
 
   // the AI build and Ask AI change the MSEL, so its owners and editors may use them, as the API allows, as well as a
   // caller with EditMsels; a planner with CreateMsels owns the MSEL they drafted
+  // discarding a draft deletes the MSEL, which the API leaves to its owners and to a caller with EditMsels
+  canDiscardThisMsel(): boolean {
+    return (
+      !!this.canEditMsel() ||
+      this.mselRoles.hasRole(this.loggedInUserId(), '').owner
+    );
+  }
+
   canChangeThisMsel(): boolean {
     if (this.canEditMsel()) {
       return true;
@@ -289,6 +296,9 @@ export class MselComponent implements OnDestroy {
         if (requestedId !== this.selectedMselId) {
           return;
         }
+        // the page was opened before the MSEL existed, so its SignalR group could not be joined then; it joins the MSEL's
+        // actual id, which the server gives when the one the page asked for was taken
+        this.signalRService.selectMsel(mselId);
         // the id the page was opened under was taken, so the MSEL has another
         if (mselId !== requestedId) {
           void this.router.navigate([], {
@@ -300,8 +310,6 @@ export class MselComponent implements OnDestroy {
         this.xApiService.viewedMsel(mselId).subscribe();
         this.mselDataService.setActive(mselId);
         this.loadMsel(mselId);
-        // the page was opened before the MSEL existed, so its SignalR group could not be joined then
-        this.signalRService.selectMsel(mselId);
       });
     // a build with AI that finishes adds pages, Player applications and CITE settings, which are loaded again
     this.mselAiBuildService.finished$
