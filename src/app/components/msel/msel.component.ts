@@ -140,8 +140,6 @@ export class MselComponent implements OnDestroy {
     return this.permissionDataService.canUseAi();
   }
 
-  // the AI build and Ask AI change the MSEL, so its owners and editors may use them, as the API allows, as well as a
-  // caller with EditMsels; a planner with CreateMsels owns the MSEL they drafted
   // discarding a draft deletes the MSEL, which the API leaves to its owners and to a caller with EditMsels
   canDiscardThisMsel(): boolean {
     return (
@@ -150,6 +148,8 @@ export class MselComponent implements OnDestroy {
     );
   }
 
+  // the AI build and Ask AI change the MSEL, so its owners and editors may use them, as the API allows, as well as a
+  // caller with EditMsels; a planner with CreateMsels owns the MSEL they drafted
   canChangeThisMsel(): boolean {
     if (this.canEditMsel()) {
       return true;
