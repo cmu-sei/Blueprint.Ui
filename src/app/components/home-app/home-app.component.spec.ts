@@ -231,7 +231,10 @@ describe('HomeAppComponent', () => {
    */
   it.each(
     Object.values(SystemPermission).filter(
-      (permission) => !permission.endsWith('Msels'),
+      (permission) =>
+        !permission.endsWith('Msels') &&
+        permission !== SystemPermission.UseAi &&
+        permission !== SystemPermission.ViewAiCosts,
     ),
   )('offers Administration with exactly %s', async (permission) => {
     const { fixture } = await renderHome({ permissions: [permission] });
@@ -240,6 +243,22 @@ describe('HomeAppComponent', () => {
       screen.getByRole('button', { name: 'Administration' }),
     ).toBeInTheDocument();
     expect(child(fixture, MselListStub)?.canAccessAdminSection()).toBe(true);
+  });
+
+  /**
+   * Verifies: the AI permissions open no section of the Administration page, so alone they offer no Administration.
+   * Interacts with: real PermissionDataService over SystemPermissionsService, MselListStub input.
+   * Data: UseAi and ViewAiCosts.
+   */
+  it('hides Administration with only the AI permissions', async () => {
+    const { fixture } = await renderHome({
+      permissions: [SystemPermission.UseAi, SystemPermission.ViewAiCosts],
+    });
+
+    expect(
+      screen.queryByRole('button', { name: 'Administration' }),
+    ).not.toBeInTheDocument();
+    expect(child(fixture, MselListStub)?.canAccessAdminSection()).toBe(false);
   });
 
   /**
