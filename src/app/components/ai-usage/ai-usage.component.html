@@ -8,7 +8,7 @@ project root for license information.
   <section class="ai-usage" aria-labelledby="ai-usage-title">
     <h3 id="ai-usage-title" class="ai-usage-title">AI usage</h3>
     <p class="hint">
-      {{ usage.calls }} {{ usage.calls === 1 ? 'call' : 'calls' }} to AI models
+      {{ usage.calls }} {{ isOne(usage.calls) ? 'call' : 'calls' }} to AI models
       drafted and changed this MSEL
       @if (
         canViewAiCosts() &&
