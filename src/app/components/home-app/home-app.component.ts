@@ -169,8 +169,14 @@ export class HomeAppComponent implements OnDestroy, OnInit {
     // Load permissions
     this.permissionDataService.load().subscribe((x) => {
       this.permissions = this.permissionDataService.permissions;
+      // UseAi and ViewAiCosts open no section of the Administration page
       this.canAccessAdminSection =
-        this.permissions.filter((p) => !p.endsWith('Msels')).length > 0;
+        this.permissions.filter(
+          (p) =>
+            !p.endsWith('Msels') &&
+            p !== SystemPermission.UseAi &&
+            p !== SystemPermission.ViewAiCosts,
+        ).length > 0;
       this.canEditMsels = this.permissionDataService.hasPermission(
         SystemPermission.EditMsels,
       );
