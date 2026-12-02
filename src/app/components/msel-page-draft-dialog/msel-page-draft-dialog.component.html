@@ -9,6 +9,8 @@ project root for license information or contact permission@sei.cmu.edu for full 
     data.title || 'Write ' + (data.name || 'the page') + ' with AI'
   "
   [hideDefaultActions]="true"
+  [loading]="isWriting"
+  [guardUnsavedWork]="!!result"
 >
   <div crucibleDialogContent>
     @if (!result) {

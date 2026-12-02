@@ -182,6 +182,7 @@ async function renderDraftDialog(
     progress,
     frameworkApi,
     close: ref.close,
+    keydown: ref.keydown,
   };
 }
 
@@ -197,6 +198,18 @@ async function draftDesign(design?: () => Observable<unknown>) {
 }
 
 describe('MselDraftDialogComponent', () => {
+  /**
+   * Verifies: Escape does not close the dialog while the design is being written, which would lose it.
+   * Interacts with: CrucibleDialog's Escape handling through MatDialogRef.keydownEvents.
+   * Data: a design request that never answers.
+   */
+  it('keeps the dialog open on Escape while drafting', async () => {
+    const drafting = await draftDesign(() => NEVER);
+    drafting.keydown.next(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(drafting.close).not.toHaveBeenCalled();
+    drafting.fixture.destroy();
+  });
+
   /**
    * Verifies: Draft asks for the design from the description, template and chosen frameworks, and the review opens on the questions, each answer starting as its suggestion.
    * Interacts with: CompetencyFrameworkService.getCompetencyFrameworks, MselBuildService.designMsel, the Questions tab.
