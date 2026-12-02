@@ -88,7 +88,15 @@ export class MselImageDataService implements OnDestroy {
       `msel-image.${type.split('/')[1] ?? 'png'}`,
       { type },
     );
-    return this.setImage(mselId, file).pipe(tap(() => this.revoke(mselId)));
+    // the cached URL goes before the store changes, as for a generated picture: after it, imageUrl has already cached the
+    // new picture, which revoking would drop
+    return this.mselImageService.setMselImage(mselId, file).pipe(
+      take(1),
+      tap((msel: Msel) => {
+        this.revoke(mselId);
+        this.updateStore(msel);
+      }),
+    );
   }
 
   deleteImage(mselId: string): Observable<Msel> {
