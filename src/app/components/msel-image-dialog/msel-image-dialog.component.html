@@ -3,7 +3,11 @@ Copyright 2026 Carnegie Mellon University. All Rights Reserved.
 Released under a MIT (SEI)-style license. See LICENSE.md in the project root for license information.
 -->
 
-<crucible-dialog [dialogTitle]="data.name" [hideDefaultActions]="true">
+<crucible-dialog
+  [dialogTitle]="data.name"
+  [hideDefaultActions]="true"
+  [loading]="busy() !== null"
+>
   <ng-container crucibleDialogContent>
     <div class="pictures" [class.compare]="!!proposed()">
       <figure>

@@ -4,7 +4,13 @@ Released under a MIT (SEI)-style license, please see LICENSE.md in the
 project root for license information or contact permission@sei.cmu.edu for full terms.
 -->
 
-<crucible-dialog dialogTitle="Draft MSEL with AI" [hideDefaultActions]="true">
+<!-- Escape does not close it while the design is written or created, nor lose a design under review -->
+<crucible-dialog
+  dialogTitle="Draft MSEL with AI"
+  [hideDefaultActions]="true"
+  [loading]="isDrafting || isCreating"
+  [guardUnsavedWork]="!!result"
+>
   <div crucibleDialogContent>
     @if (!result) {
       <p class="hint">

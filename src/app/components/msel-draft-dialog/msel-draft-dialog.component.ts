@@ -2,7 +2,7 @@
 // Released under a MIT (SEI)-style license. See LICENSE.md in the
 // project root for license information.
 
-import { Component, inject } from '@angular/core';
+import { Component, DestroyRef, inject } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatDialogRef, MAT_DIALOG_DATA } from '@angular/material/dialog';
 import { forkJoin, interval, Subscription } from 'rxjs';
@@ -125,6 +125,8 @@ export class MselDraftDialogComponent {
 
   constructor() {
     this.dialogRef.disableClose = true;
+    // a dialog closed while the design is written leaves no request or timer running
+    inject(DestroyRef).onDestroy(() => this.cancelDraft());
     // the template built for drafting, ready for every integration, unless there is only one to choose
     const templates = this.data.templates;
     const preferred =
