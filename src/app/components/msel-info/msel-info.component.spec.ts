@@ -1812,6 +1812,43 @@ describe('MselInfoComponent', () => {
     });
 
     /**
+     * Verifies: an owner without UseAi who opens the card image at full size is not offered a new generated one, since
+     * making a picture is an AI call.
+     */
+    it('opens the image without Generate for an owner without UseAi', async () => {
+      const { fixture } = await renderInfo({ myRoles: [MselRole.Owner] });
+      const info = fixture.componentInstance as unknown as {
+        dialog: Pick<MatDialog, 'open'>;
+        mselImageUrl: string | null;
+      };
+      info.mselImageUrl = 'blob:card-image';
+      const open = vi.fn(
+        () =>
+          ({ afterClosed: () => of(undefined) }) as unknown as ReturnType<
+            MatDialog['open']
+          >,
+      );
+      info.dialog.open = open;
+      fixture.componentRef.changeDetectorRef.markForCheck();
+      fixture.detectChanges();
+      const user = userEvent.setup();
+
+      await user.click(screen.getByTitle('View the image at full size'));
+
+      expect(open).toHaveBeenCalledWith(
+        MselImageDialogComponent,
+        expect.objectContaining({
+          data: {
+            mselId: 'msel-1',
+            url: 'blob:card-image',
+            name: 'Exercise Alpha',
+            canGenerate: false,
+          },
+        }),
+      );
+    });
+
+    /**
      * Verifies: an image over 2 MB is refused with a message, without calling the API.
      * Interacts with: SystemMessageService.displayMessage (spy), MselImageService.setMselImage (stub, not called).
      * Data: MSEL role Owner; a PNG of 2 MB plus one byte.
