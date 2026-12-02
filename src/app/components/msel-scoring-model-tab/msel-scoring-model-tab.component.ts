@@ -89,6 +89,14 @@ export class MselScoringModelTabComponent implements OnInit, OnDestroy {
   private unsubscribe$ = new Subject();
 
   constructor() {
+    // a build or Ask AI that authored the scoring model
+    this.mselDataService.scoringModelChanged$
+      .pipe(takeUntil(this.unsubscribe$))
+      .subscribe((mselId) => {
+        if (mselId === this.msel.id) {
+          this.loadAuthoredScoringModel(mselId);
+        }
+      });
     (this.mselQuery.selectActive() as Observable<MselPlus>)
       .pipe(takeUntil(this.unsubscribe$))
       .subscribe((msel) => {

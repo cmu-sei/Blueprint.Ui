@@ -356,6 +356,14 @@ export class MselInfoComponent implements OnDestroy, OnInit {
       }
     });
     // subscribe to the active MSEL
+    // a build or Ask AI that authored the scoring model
+    this.mselDataService.scoringModelChanged$
+      .pipe(takeUntil(this.unsubscribe$))
+      .subscribe((mselId) => {
+        if (mselId === this.msel.id) {
+          this.loadAuthoredScoringModel(mselId);
+        }
+      });
     (this.mselQuery.selectActive() as Observable<MselPlus>)
       .pipe(takeUntil(this.unsubscribe$))
       .subscribe((msel) => {

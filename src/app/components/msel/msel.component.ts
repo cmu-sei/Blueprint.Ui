@@ -90,6 +90,9 @@ const ASSISTANT_MIN_WIDTH = 320;
 const ASSISTANT_MAX_VIEWPORT_SHARE = 0.8;
 const ASSISTANT_WIDTH_KEY = 'blueprint.askAiPanelWidth';
 
+import { PlayerApplicationDataService } from 'src/app/data/player-application/player-application-data.service';
+import { SignalRService } from 'src/app/services/signalr.service';
+
 @Component({
   selector: 'app-msel',
   templateUrl: './msel.component.html',
@@ -170,6 +173,8 @@ export class MselComponent implements OnDestroy {
   private dialogService = inject(CrucibleDialogService);
   private xApiService = inject(XApiService);
   private mselAiBuildService = inject(MselAiBuildService);
+  private playerApplicationDataService = inject(PlayerApplicationDataService);
+  private signalRService = inject(SignalRService);
 
   readonly loggedInUserId = input<string>(undefined);
   readonly canEditMsel = input<boolean>(undefined);
@@ -284,6 +289,8 @@ export class MselComponent implements OnDestroy {
         this.xApiService.viewedMsel(mselId).subscribe();
         this.mselDataService.setActive(mselId);
         this.loadMsel(mselId);
+        // the page was opened before the MSEL existed, so its SignalR group could not be joined then
+        this.signalRService.selectMsel(mselId);
       });
     // a build with AI that finishes adds pages, Player applications and CITE settings, which are loaded again
     this.mselAiBuildService.finished$
@@ -292,8 +299,11 @@ export class MselComponent implements OnDestroy {
         if (mselId === this.selectedMselId) {
           this.mselDataService.setActive(mselId);
           this.loadMsel(mselId);
-          // the Info tab loads pages only when the MSEL changes, so the finish's pages are loaded here
+          // the Info tab loads pages, Player applications and the scoring model only when the MSEL changes, so what the
+          // finish added is loaded here
           this.mselPageDataService.loadByMsel(mselId);
+          this.playerApplicationDataService.loadByMsel(mselId);
+          this.mselDataService.scoringModelChanged$.next(mselId);
         }
       });
     // subscribe to the active MSEL
