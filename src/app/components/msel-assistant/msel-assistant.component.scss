@@ -115,3 +115,20 @@
 .prompt {
   margin-top: 0.5rem;
 }
+
+.preview {
+  margin: 4px 0 8px 32px;
+
+  summary {
+    cursor: pointer;
+  }
+
+  .preview-part {
+    margin: 4px 0;
+  }
+
+  .preview-text {
+    display: block;
+    white-space: pre-wrap;
+  }
+}

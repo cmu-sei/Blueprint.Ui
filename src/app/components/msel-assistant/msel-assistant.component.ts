@@ -166,6 +166,25 @@ export class MselAssistantComponent {
       });
   }
 
+  // each value the change writes, as plain text: an article or page is read before it replaces the one there
+  preview(change: MselChange): { label: string; text: string }[] {
+    const parts: { label: string; text: string }[] = [];
+    const add = (label: string, value: string | null | undefined) => {
+      const text = plainText(value);
+      if (text) {
+        parts.push({ label, text });
+      }
+    };
+    add('Description', change.description);
+    add('Summary', change.summary);
+    add('Situation', change.situation);
+    add('Content', change.content);
+    for (const [column, value] of Object.entries(change.values ?? {})) {
+      add(column, value);
+    }
+    return parts;
+  }
+
   keptChanges(turn: AssistTurn): MselChange[] {
     return (turn.changes ?? []).filter((c) => c.keep).map((c) => c.change);
   }
@@ -253,4 +272,21 @@ export class MselAssistantComponent {
     }
     return err?.error?.message || err?.message || fallback;
   }
+}
+
+// the text an HTML value shows, read by the browser's parser and never put into the page as HTML
+function plainText(value: string | null | undefined): string {
+  if (!value?.trim()) {
+    return '';
+  }
+  const template = document.createElement('template');
+  // a block's end is a space between it and the next, as the page shows them apart
+  template.innerHTML = value.replace(
+    /<\/(p|h[1-6]|li|div|tr|td|th|blockquote)>|<br\s*\/?>/gi,
+    '$& ',
+  );
+  template.content
+    .querySelectorAll('script, style')
+    .forEach((element) => element.remove());
+  return (template.content.textContent ?? '').replace(/\s+/g, ' ').trim();
 }
