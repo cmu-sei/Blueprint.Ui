@@ -7,6 +7,7 @@ Released under a MIT (SEI)-style license. See LICENSE.md in the project root for
   [dialogTitle]="data.name"
   [hideDefaultActions]="true"
   [loading]="busy() !== null"
+  [guardUnsavedWork]="!!proposed()"
 >
   <ng-container crucibleDialogContent>
     <div class="pictures" [class.compare]="!!proposed()">
