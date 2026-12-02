@@ -566,7 +566,7 @@ describe('MselDraftDialogComponent', () => {
     await user.click(screen.getByRole('tab', { name: 'Design' }));
     expect(
       screen.getByText(
-        /also creates the scoring model "Port closure Questions by Move" in CITE/,
+        /also authors the scoring model "Port closure Questions by Move" in Blueprint/,
       ),
     ).toBeInTheDocument();
   });

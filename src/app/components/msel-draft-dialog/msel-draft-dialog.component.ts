@@ -210,17 +210,17 @@ export class MselDraftDialogComponent {
       : undefined;
   }
 
-  // what building the MSEL makes in CITE, so the planner is not surprised by it
+  // the scoring model building the MSEL authors in Blueprint, and that pushing it creates in CITE, so the planner is not surprised by it
   get citeModelNote(): string {
     switch (this.result?.draft?.design?.citeAssessment) {
       case 'QuestionsByMove':
-        return `Building the MSEL also creates the scoring model "${this.result.draft.name} Questions by Move" in CITE, from each move's questions.`;
+        return `Building the MSEL also authors the scoring model "${this.result.draft.name} Questions by Move" in Blueprint, from each move's questions. Pushing the MSEL creates it in CITE.`;
       case 'MissionImpact':
-        return 'The MSEL uses the DoD CTT Mission Impact Assessment scoring model, created in CITE if it is not there.';
+        return 'The MSEL uses the DoD CTT Mission Impact Assessment scoring model, authored in Blueprint. Pushing the MSEL creates it in CITE.';
       case 'Likelihood':
-        return 'The MSEL uses the DoD CTT Likelihood Assessment Matrix scoring model, created in CITE if it is not there.';
+        return 'The MSEL uses the DoD CTT Likelihood Assessment Matrix scoring model, authored in Blueprint. Pushing the MSEL creates it in CITE.';
       case 'Nciss':
-        return 'The MSEL uses the CISA NCISS scoring model, created in CITE if it is not there.';
+        return 'The MSEL uses the CISA NCISS scoring model, authored in Blueprint. Pushing the MSEL creates it in CITE.';
       case 'Template':
         return "The MSEL keeps the template's scoring model.";
       case 'None':
