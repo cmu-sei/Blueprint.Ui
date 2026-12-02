@@ -4,7 +4,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { screen } from '@testing-library/angular';
 import userEvent from '@testing-library/user-event';
-import { of, throwError } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 import { HttpErrorResponse } from '@angular/common/http';
 import {
   MselAssistApplyResult,
@@ -22,6 +22,7 @@ import { ScenarioEventDataService } from 'src/app/data/scenario-event/scenario-e
 import { DataValueDataService } from 'src/app/data/data-value/data-value-data.service';
 import { DataFieldDataService } from 'src/app/data/data-field/data-field-data.service';
 import { MselTechniqueDataService } from 'src/app/data/msel-technique/msel-technique-data.service';
+import { MselPageDataService } from 'src/app/data/msel-page/msel-page-data.service';
 import { renderComponent } from 'src/app/test-utils/render-component';
 import { MselAssistantComponent } from './msel-assistant.component';
 
@@ -63,7 +64,11 @@ async function renderAssistant(
     dataFields: vi.fn(),
     msel: vi.fn(),
     mselTechniques: vi.fn(),
+    pages: vi.fn(),
   };
+  const scoringModelChanged$ = new Subject<string>();
+  const scoringModelChanged = vi.fn();
+  scoringModelChanged$.subscribe(scoringModelChanged);
   const rendered = await renderComponent(MselAssistantComponent, {
     inputs: { mselId: 'msel-1' },
     providers: [
@@ -73,6 +78,7 @@ async function renderAssistant(
           askAssistant,
           applyAssistantChanges,
           loadById: loaders.msel,
+          scoringModelChanged$,
         } as Partial<MselDataService>,
       },
       { provide: TeamDataService, useValue: { loadByMsel: loaders.teams } },
@@ -110,6 +116,10 @@ async function renderAssistant(
         provide: MselTechniqueDataService,
         useValue: { loadByMsel: loaders.mselTechniques },
       },
+      {
+        provide: MselPageDataService,
+        useValue: { loadByMsel: loaders.pages },
+      },
     ],
   });
   return {
@@ -117,6 +127,7 @@ async function renderAssistant(
     askAssistant,
     applyAssistantChanges,
     loaders,
+    scoringModelChanged,
     user: userEvent.setup(),
   };
 }
@@ -237,6 +248,60 @@ describe('MselAssistantComponent', () => {
     for (const load of Object.values(loaders)) {
       expect(load).toHaveBeenCalledWith('msel-1');
     }
+  });
+
+  /**
+   * Verifies: opening another MSEL with the panel open clears the conversation, so a proposal made for one MSEL cannot
+   * be applied to the other.
+   * Interacts with: the mselId input, MselDataService.applyAssistantChanges.
+   * Data: a proposal for msel-1, then the input changed to msel-2.
+   */
+  it('clears the conversation when another MSEL is opened', async () => {
+    const { fixture, applyAssistantChanges, user } = await renderAssistant();
+    await askFor(user, 'Add a CERT team');
+    expect(screen.getByRole('button', { name: /Apply/ })).toBeInTheDocument();
+
+    fixture.componentRef.setInput('mselId', 'msel-2');
+    fixture.detectChanges();
+
+    expect(
+      screen.queryByRole('button', { name: /Apply/ }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText('Add team CERT (National CERT)')).toBeNull();
+    expect(applyAssistantChanges).not.toHaveBeenCalled();
+  });
+
+  /**
+   * Verifies: an answer that arrives after the planner opened another MSEL is dropped, not shown in the new conversation.
+   * Interacts with: MselDataService.askAssistant answering late.
+   * Data: an answer held back until the input is msel-2.
+   */
+  it('drops an answer that arrives after another MSEL is opened', async () => {
+    const answer = new Subject<typeof PROPOSAL>();
+    const { fixture, user } = await renderAssistant(() => answer);
+    await askFor(user, 'Add a CERT team');
+
+    fixture.componentRef.setInput('mselId', 'msel-2');
+    fixture.detectChanges();
+    answer.next(PROPOSAL);
+    fixture.detectChanges();
+
+    expect(
+      screen.queryByRole('button', { name: /Apply/ }),
+    ).not.toBeInTheDocument();
+  });
+
+  /**
+   * Verifies: after changes are applied, the tabs that load only when the MSEL changes are told to load the scoring model.
+   * Interacts with: MselDataService.scoringModelChanged$.
+   * Data: one applied change on msel-1.
+   */
+  it('asks the scoring model tabs to load again after applying', async () => {
+    const { scoringModelChanged, user } = await renderAssistant();
+    await askFor(user, 'Add a CERT team');
+    await user.click(screen.getByRole('button', { name: /Apply/ }));
+
+    expect(scoringModelChanged).toHaveBeenCalledWith('msel-1');
   });
 
   /**

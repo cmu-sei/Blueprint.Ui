@@ -2,7 +2,7 @@
 // Released under a MIT (SEI)-style license. See LICENSE.md in the
 // project root for license information.
 
-import { Component, inject, input, output } from '@angular/core';
+import { Component, effect, inject, input, output } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { take } from 'rxjs/operators';
@@ -33,6 +33,8 @@ import {
 
 /** One turn of the conversation, with what the assistant proposed and what came of applying it. */
 export interface AssistTurn {
+  // the MSEL an assistant's proposals are for
+  mselId?: string;
   role: 'planner' | 'assistant';
   text: string;
   question?: string;
@@ -41,6 +43,8 @@ export interface AssistTurn {
   results?: MselChangeResult[];
   error?: string;
 }
+
+import { MselPageDataService } from 'src/app/data/msel-page/msel-page-data.service';
 
 @Component({
   selector: 'app-msel-assistant',
@@ -71,6 +75,7 @@ export class MselAssistantComponent {
   private scenarioEventDataService = inject(ScenarioEventDataService);
   private dataValueDataService = inject(DataValueDataService);
   private dataFieldDataService = inject(DataFieldDataService);
+  private mselPageDataService = inject(MselPageDataService);
 
   readonly mselId = input.required<string>();
   readonly closePanel = output<void>();
@@ -79,6 +84,22 @@ export class MselAssistantComponent {
   prompt = '';
   isAsking = false;
   isApplying = false;
+  // the MSEL this conversation is about; the panel stays open when the planner opens another MSEL, so its proposals
+  // must not be asked about or applied to that one
+  private conversationMselId: string | undefined;
+
+  constructor() {
+    effect(() => {
+      const mselId = this.mselId();
+      if (mselId !== this.conversationMselId) {
+        this.conversationMselId = mselId;
+        this.turns = [];
+        this.prompt = '';
+        this.isAsking = false;
+        this.isApplying = false;
+      }
+    });
+  }
 
   readonly examples = [
     'Add a CERT team and a legal team, each with its own Gallery card',
@@ -107,12 +128,19 @@ export class MselAssistantComponent {
     this.turns.push({ role: 'planner', text });
     this.prompt = '';
     this.isAsking = true;
+    const mselId = this.mselId();
+    const turns = this.turns;
     this.mselDataService
-      .askAssistant(this.mselId(), { prompt: text, history })
+      .askAssistant(mselId, { prompt: text, history })
       .pipe(take(1))
       .subscribe({
         next: (result) => {
+          // an answer for a MSEL the planner has since left belongs to a conversation that is gone
+          if (this.turns !== turns) {
+            return;
+          }
           this.turns.push({
+            mselId,
             role: 'assistant',
             text: result.reply || '',
             question: result.question || undefined,
@@ -125,6 +153,9 @@ export class MselAssistantComponent {
           this.isAsking = false;
         },
         error: (err) => {
+          if (this.turns !== turns) {
+            return;
+          }
           this.turns.push({
             role: 'assistant',
             text: '',
@@ -144,7 +175,8 @@ export class MselAssistantComponent {
 
   async apply(turn: AssistTurn) {
     const changes = this.keptChanges(turn);
-    if (!changes.length || this.isApplying) {
+    const mselId = turn.mselId;
+    if (!changes.length || this.isApplying || mselId !== this.mselId()) {
       return;
     }
     this.isApplying = true;
@@ -154,14 +186,19 @@ export class MselAssistantComponent {
         change.values[column] = await this.toPng(value);
       }
     }
+    // the planner may have opened another MSEL while the graphics were drawn
+    if (mselId !== this.mselId()) {
+      this.isApplying = false;
+      return;
+    }
     this.mselDataService
-      .applyAssistantChanges(this.mselId(), { changes })
+      .applyAssistantChanges(mselId, { changes })
       .pipe(take(1))
       .subscribe({
         next: (result) => {
           turn.results = result.results ?? [];
           this.isApplying = false;
-          this.reload();
+          this.reload(mselId);
         },
         error: (err) => {
           turn.error = this.getErrorMessage(
@@ -174,8 +211,7 @@ export class MselAssistantComponent {
   }
 
   // the lists the changes touch, so every tab shows them without a page refresh
-  private reload() {
-    const mselId = this.mselId();
+  private reload(mselId: string) {
     // an integration turned on shows on the Info tab and in the rail
     this.mselDataService.loadById(mselId);
     this.teamDataService.loadByMsel(mselId);
@@ -191,6 +227,9 @@ export class MselAssistantComponent {
     this.teamCompetencyDataService.loadByMsel(mselId);
     // techniques added, or a column turned into a technique column, show on the Techniques tab
     this.mselTechniqueDataService.loadByMsel(mselId);
+    // pages added or rewritten, and a scoring model authored, show on the Info and Scoring Model tabs
+    this.mselPageDataService.loadByMsel(mselId);
+    this.mselDataService.scoringModelChanged$.next(mselId);
   }
 
   onKeydown(event: KeyboardEvent) {
