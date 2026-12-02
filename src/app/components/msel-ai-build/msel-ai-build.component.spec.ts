@@ -1,6 +1,7 @@
 // Copyright 2026 Carnegie Mellon University. All Rights Reserved.
 // Released under a MIT (SEI)-style license. See LICENSE.md in the project root for license information.
 
+import { SystemPermission } from 'src/app/generated/blueprint.api';
 import { describe, it, expect, vi } from 'vitest';
 import { screen } from '@testing-library/angular';
 import userEvent from '@testing-library/user-event';
@@ -46,6 +47,7 @@ async function renderBanner(
     profiles: [],
   },
   confirmed = true,
+  system: SystemPermission[] = [SystemPermission.UseAi],
 ) {
   const build$ = new BehaviorSubject<MselAiBuild>(build);
   // who is building, as the build service hears it; the saved status says so when the page opens
@@ -66,7 +68,7 @@ async function renderBanner(
   const discard = vi.fn();
   const rendered = await renderComponent(MselAiBuildComponent, {
     providers: [
-      ...permissionDataProviders({ system: ['UseAi'] }),
+      ...permissionDataProviders({ system }),
       { provide: MselAiBuildService, useValue: buildService },
       { provide: MselBuildService, useValue: { getMselBuildStatus } },
       { provide: CrucibleDialogService, useValue: { confirm } },
@@ -305,6 +307,34 @@ describe('MselAiBuildComponent', () => {
 
     await user.click(screen.getByRole('button', { name: 'Take over' }));
     expect(buildService.run).toHaveBeenCalledWith('msel-1', true);
+  });
+
+  /**
+   * Verifies: without UseAi, another person's build is named but not offered for taking over, since a claim needs UseAi.
+   * Interacts with: PermissionDataService (no UseAi).
+   * Data: Grace Hopper building msel-1.
+   */
+  it('offers no Take over without UseAi', async () => {
+    await renderBanner(
+      'Articles',
+      undefined,
+      {
+        mselId: 'msel-1',
+        stage: 'Articles',
+        articles: [{ id: 'a' }],
+        profiles: [],
+        builder: { userId: 'grace', userName: 'Grace Hopper' },
+      },
+      true,
+      [],
+    );
+
+    expect(
+      screen.getByText('Grace Hopper is building this MSEL with AI.'),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Take over' }),
+    ).not.toBeInTheDocument();
   });
 
   /**
