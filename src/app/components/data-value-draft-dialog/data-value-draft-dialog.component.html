@@ -8,7 +8,7 @@ project root for license information or contact permission@sei.cmu.edu for full 
   [dialogTitle]="'Write ' + data.dataField.name + ' with AI'"
   [hideDefaultActions]="true"
   [loading]="isWriting"
-  [guardUnsavedWork]="!!result"
+  [guardUnsavedWork]="!!result || !!audio"
 >
   <div crucibleDialogContent>
     @if (!result && !audio) {
