@@ -107,6 +107,21 @@ describe('AiUsageComponent', () => {
   });
 
   /**
+   * Verifies: counts that arrive as strings are read as numbers: '0' calls shows no panel, and '1' call reads "1 call".
+   * Interacts with: AiUsageService.getMselAiUsage.
+   * Data: the usage with calls written as strings, as the API's JSON may carry them.
+   */
+  it('shows no panel for a call count of "0"', async () => {
+    await renderUsage(() => of({ ...USAGE, calls: '0' as unknown as number }));
+    expect(screen.queryByRole('heading', { name: 'AI usage' })).toBeNull();
+  });
+
+  it('reads a call count of "1" as one call', async () => {
+    await renderUsage(() => of({ ...USAGE, calls: '1' as unknown as number }));
+    expect(screen.getByText(/1 call to AI models/)).toBeInTheDocument();
+  });
+
+  /**
    * Verifies: audio shows as its own steps, the script calls and the characters voiced, with a Characters voiced column only
    * when something was voiced.
    * Interacts with: AiUsageService.getMselAiUsage.

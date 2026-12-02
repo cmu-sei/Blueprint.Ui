@@ -83,10 +83,17 @@ export class AiUsageComponent {
       .getMselAiUsage(mselId)
       .pipe(take(1))
       .subscribe({
-        next: (usage) => (this.usage = usage?.calls ? usage : undefined),
+        // counts can arrive as strings, so a MSEL with no AI calls ('0') shows no panel
+        next: (usage) =>
+          (this.usage = Number(usage?.calls) > 0 ? usage : undefined),
         // usage is extra information; without it the page is the same
         error: () => (this.usage = undefined),
       });
+  }
+
+  // a count read as a number, for the singular or plural noun after it
+  isOne(count: number | string | null | undefined): boolean {
+    return Number(count) === 1;
   }
 
   label(operation: string): string {
@@ -98,8 +105,12 @@ export class AiUsageComponent {
     if (micros === null || micros === undefined) {
       return '';
     }
-    return micros < 10_000
+    const value = Number(micros);
+    if (value === 0) {
+      return '$0.00';
+    }
+    return value < 10_000
       ? 'under $0.01'
-      : `$${(micros / 1_000_000).toFixed(2)}`;
+      : `$${(value / 1_000_000).toFixed(2)}`;
   }
 }
