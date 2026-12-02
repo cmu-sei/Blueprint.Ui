@@ -786,7 +786,8 @@ export class MselInfoComponent implements OnDestroy, OnInit {
       mselId: this.msel.id,
       url: this.mselImageUrl,
       name: this.msel.name,
-      canGenerate: this.canSetMselImage(),
+      // making a picture is an AI call, so it needs UseAi as well as the right to set the image
+      canGenerate: this.canSetMselImage() && this.canUseAi(),
     };
     // the dialog makes, shows and saves a new picture itself; a kept one reaches the card through the MSEL's store
     this.dialog.open<
