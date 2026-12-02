@@ -21,6 +21,7 @@ import {
   Msel,
   MselPage,
   MselPageService,
+  MselRole,
   MselUnit,
 } from 'src/app/generated/blueprint.api';
 import { MselPageQuery } from 'src/app/data/msel-page/msel-page.query';
@@ -782,6 +783,31 @@ describe('MselComponent', () => {
    * Interacts with: MselPlus.hasRole, the Ask AI button, the AI draft banner (stub).
    * Data: a MSEL created by the signed-in user, canEditMsel false.
    */
+  /**
+   * Verifies: a MSEL editor who is not its owner gets Ask AI, which the API allows them, but not the build's controls,
+   * which the API leaves to owners and EditMsels.
+   * Interacts with: MselPlus.hasRole, the Ask AI button, the AI draft banner (stub).
+   * Data: the signed-in user is an Editor of a MSEL someone else created, canEditMsel false.
+   */
+  it('offers an editor Ask AI but not the build controls', async () => {
+    const { fixture } = await renderMsel({
+      canEditMsel: false,
+      msel: {
+        ...MSEL,
+        aiDraftStage: 'Articles',
+        userMselRoles: [
+          { userId: 'user-me', mselId: 'msel-1', role: MselRole.Editor },
+        ],
+      },
+    });
+
+    expect(
+      screen.getAllByRole('button', { name: 'Ask AI' }).length,
+    ).toBeGreaterThan(0);
+    expect(child(fixture, MselAiBuildStub)?.canEdit()).toBe(false);
+    expect(child(fixture, MselAiBuildStub)?.canDiscard()).toBe(false);
+  });
+
   it('offers Ask AI and the build to the MSEL owner without canEditMsel', async () => {
     const { fixture } = await renderMsel({
       canEditMsel: false,

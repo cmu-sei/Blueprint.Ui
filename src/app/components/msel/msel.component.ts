@@ -140,16 +140,16 @@ export class MselComponent implements OnDestroy {
     return this.permissionDataService.canUseAi();
   }
 
-  // discarding a draft deletes the MSEL, which the API leaves to its owners and to a caller with EditMsels
-  canDiscardThisMsel(): boolean {
+  // continuing, taking over or discarding an AI build, which deletes the MSEL, the API leaves to its owners and to a caller
+  // with EditMsels
+  canBuildThisMsel(): boolean {
     return (
       !!this.canEditMsel() ||
       this.mselRoles.hasRole(this.loggedInUserId(), '').owner
     );
   }
 
-  // the AI build and Ask AI change the MSEL, so its owners and editors may use them, as the API allows, as well as a
-  // caller with EditMsels; a planner with CreateMsels owns the MSEL they drafted
+  // Ask AI changes the MSEL, so its owners and editors may use it, as the API allows, as well as a caller with EditMsels
   canChangeThisMsel(): boolean {
     if (this.canEditMsel()) {
       return true;

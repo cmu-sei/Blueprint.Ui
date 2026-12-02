@@ -208,8 +208,8 @@ project root for license information or contact permission@sei.cmu.edu for full 
         [mselId]="selectedMselId"
         [mselName]="mselName"
         [stage]="aiDraftStage"
-        [canEdit]="canChangeThisMsel()"
-        [canDiscard]="canDiscardThisMsel()"
+        [canEdit]="canBuildThisMsel()"
+        [canDiscard]="canBuildThisMsel()"
         (discard)="deleteMsel($event)"
       />
       @if (selectedTab === 'Info') {
