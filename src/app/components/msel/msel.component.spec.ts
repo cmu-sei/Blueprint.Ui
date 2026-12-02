@@ -1,6 +1,9 @@
 // Copyright 2026 Carnegie Mellon University. All Rights Reserved.
 // Released under a MIT (SEI)-style license. See LICENSE.md in the project root for license information.
 
+import { MselDataService } from 'src/app/data/msel/msel-data.service';
+import { SignalRService } from 'src/app/services/signalr.service';
+import { PlayerApplicationDataService } from 'src/app/data/player-application/player-application-data.service';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { Component, input, output } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
@@ -248,6 +251,7 @@ async function renderMsel(
         useValue: { finished$, created$, isCreating: () => creating },
       },
       { provide: MselPageService, useValue: mselPageApi },
+      { provide: SignalRService, useValue: { selectMsel: vi.fn() } },
     ],
     inputs: {
       canEditMsel,
@@ -381,6 +385,30 @@ describe('MselComponent', () => {
         .getAll()
         .map((p) => p.name),
     ).toEqual(['Read-In']);
+  });
+
+  /**
+   * Verifies: a build that finishes tells the tabs to load the scoring model it authored, and loads the Player applications
+   * it added; one created after the page opened joins the MSEL's SignalR group.
+   * Interacts with: MselAiBuildService.finished$ and created$ (stubs), MselDataService.scoringModelChanged$,
+   * PlayerApplicationDataService.loadByMsel, SignalRService.selectMsel.
+   * Data: msel-1 finishes; msel-1 is created.
+   */
+  it('loads what a finished build added and joins a created MSEL', async () => {
+    const { finished$, created$ } = await renderMsel({ creating: true });
+    const changed = vi.fn();
+    TestBed.inject(MselDataService).scoringModelChanged$.subscribe(changed);
+    const playerApps = vi
+      .spyOn(TestBed.inject(PlayerApplicationDataService), 'loadByMsel')
+      .mockImplementation(() => undefined);
+    const select = TestBed.inject(SignalRService).selectMsel;
+
+    created$.next({ requestedId: 'msel-1', mselId: 'msel-1' });
+    expect(select).toHaveBeenCalledWith('msel-1');
+
+    finished$.next('msel-1');
+    expect(changed).toHaveBeenCalledWith('msel-1');
+    expect(playerApps).toHaveBeenCalledWith('msel-1');
   });
 
   /**
