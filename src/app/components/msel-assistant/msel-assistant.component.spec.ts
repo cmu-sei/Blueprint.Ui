@@ -251,6 +251,44 @@ describe('MselAssistantComponent', () => {
   });
 
   /**
+   * Verifies: what a change writes can be read before it is applied, as plain text: an inject's values and a page's
+   * content, with their markup and any script left out.
+   * Interacts with: the change list's "Show what it writes" toggle.
+   * Data: a page rewrite and an inject edit.
+   */
+  it('shows what each change writes before it is applied', async () => {
+    const { user } = await renderAssistant(() =>
+      of({
+        reply: 'Rewrote the read-in.',
+        changes: [
+          {
+            op: 'page.update',
+            target: 'Read-In',
+            content:
+              '<h2>Read-In</h2><p>Welcome, <b>BLUE</b>.</p><script>alert(1)</script>',
+            label: 'Edit page Read-In: content',
+          },
+          {
+            op: 'inject.update',
+            target: 'E1',
+            values: { Details: '<p>The port closes at noon.</p>' },
+            label: 'Edit E1: Details',
+          },
+          { op: 'team.add', shortName: 'CERT', label: 'Add team CERT' },
+        ],
+      }),
+    );
+    await askFor(user, 'Rewrite the read-in');
+
+    const toggles = screen.getAllByText('Show what it writes');
+    expect(toggles).toHaveLength(2);
+    await user.click(toggles[0]);
+    expect(screen.getByText(/Read-In Welcome, BLUE\./)).toBeInTheDocument();
+    expect(screen.queryByText(/alert/)).toBeNull();
+    expect(screen.getByText('The port closes at noon.')).toBeInTheDocument();
+  });
+
+  /**
    * Verifies: opening another MSEL with the panel open clears the conversation, so a proposal made for one MSEL cannot
    * be applied to the other.
    * Interacts with: the mselId input, MselDataService.applyAssistantChanges.

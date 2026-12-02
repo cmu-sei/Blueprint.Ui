@@ -66,6 +66,20 @@ project root for license information.
                     [disabled]="!!turn.results || isApplying"
                     >{{ item.change.label }}</mat-checkbox
                   >
+                  <!-- what the change writes, as text, so it can be read before it replaces anything -->
+                  @if (preview(item.change); as written) {
+                    @if (written.length) {
+                      <details class="preview">
+                        <summary>Show what it writes</summary>
+                        @for (part of written; track part.label) {
+                          <p class="preview-part">
+                            <strong>{{ part.label }}</strong>
+                            <span class="preview-text">{{ part.text }}</span>
+                          </p>
+                        }
+                      </details>
+                    }
+                  }
                 </li>
               }
             </ul>
