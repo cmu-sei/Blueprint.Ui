@@ -1,6 +1,9 @@
 // Copyright 2026 Carnegie Mellon University. All Rights Reserved.
 // Released under a MIT (SEI)-style license. See LICENSE.md in the project root for license information.
 
+import { MselDataService } from 'src/app/data/msel/msel-data.service';
+import { SignalRService } from 'src/app/services/signalr.service';
+import { PlayerApplicationDataService } from 'src/app/data/player-application/player-application-data.service';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { Component, input, output } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
@@ -12,9 +15,16 @@ import { MatListModule } from '@angular/material/list';
 import { MatSidenavModule } from '@angular/material/sidenav';
 import { screen, within } from '@testing-library/angular';
 import userEvent from '@testing-library/user-event';
-import { of } from 'rxjs';
+import { of, Subject } from 'rxjs';
 import { Theme } from '@cmusei/crucible-common';
-import { Msel, MselUnit } from 'src/app/generated/blueprint.api';
+import {
+  Msel,
+  MselPage,
+  MselPageService,
+  MselRole,
+  MselUnit,
+} from 'src/app/generated/blueprint.api';
+import { MselPageQuery } from 'src/app/data/msel-page/msel-page.query';
 import { MselUnitStore } from 'src/app/data/msel-unit/msel-unit.store';
 import { XApiService } from 'src/app/services/xapi/xapi.service';
 import { MselComponent } from './msel.component';
@@ -44,8 +54,12 @@ import { MselViewComponent } from '../msel-view/msel-view.component';
 import { AssessorViewComponent } from '../assessor-view/assessor-view.component';
 import { InvitationListComponent } from '../invitation-list/invitation-list.component';
 import { MselPlaybookComponent } from '../msel-playbook/msel-playbook.component';
+import { MselAssistantComponent } from '../msel-assistant/msel-assistant.component';
+import { MselAiBuildComponent } from '../msel-ai-build/msel-ai-build.component';
+import { MselAiBuildService } from 'src/app/data/msel/msel-ai-build.service';
 import { MselScoringModelTabComponent } from '../msel-scoring-model-tab/msel-scoring-model-tab.component';
 import { HubReconnectService } from 'src/app/services/hub-reconnect.service';
+import { permissionDataProviders } from 'src/app/test-utils/mock-permission-data.service';
 
 // One stub per tab; each declares the inputs MselComponent binds.
 @Component({ selector: 'app-msel-info', template: '' })
@@ -153,6 +167,22 @@ const MSEL: Msel = {
   userMselRoles: [],
 };
 
+@Component({ selector: 'app-msel-assistant', template: '' })
+class MselAssistantStub {
+  readonly mselId = input<string>(undefined);
+  readonly closePanel = output<void>();
+}
+
+@Component({ selector: 'app-msel-ai-build', template: '' })
+class MselAiBuildStub {
+  readonly mselId = input<string>(undefined);
+  readonly mselName = input<string>(undefined);
+  readonly stage = input<string>(undefined);
+  readonly canEdit = input<boolean>(undefined);
+  readonly canDiscard = input<boolean>(undefined);
+  readonly discard = output<string>();
+}
+
 async function renderMsel(
   overrides: {
     canEditMsel?: boolean;
@@ -160,6 +190,7 @@ async function renderMsel(
     canEditCheckboxes?: boolean;
     msel?: Msel;
     mselUnits?: MselUnit[];
+    creating?: boolean;
   } = {},
 ) {
   const {
@@ -168,6 +199,7 @@ async function renderMsel(
     canEditCheckboxes = false,
     msel = MSEL,
     mselUnits = [],
+    creating = false,
   } = overrides;
   const apis = mselLoadApiStubs({ msel, mselUnits });
   const xApi = { viewedMsel: vi.fn(() => of(null)) } satisfies Pick<
@@ -175,6 +207,14 @@ async function renderMsel(
     'viewedMsel'
   >;
   const { route, setQueryParams } = activatedRouteStub({ msel: 'msel-1' });
+  const finished$ = new Subject<string>();
+  const created$ = new Subject<{ requestedId: string; mselId: string }>();
+  const mselPages: MselPage[] = [
+    { id: 'page-1', mselId: 'msel-1', name: 'Read-In' },
+  ];
+  const mselPageApi = {
+    getMselPages: vi.fn(() => of(structuredClone(mselPages))),
+  };
   const rendered = await renderComponent(MselComponent, {
     imports: [MatButtonModule, MatIconModule, MatListModule, MatSidenavModule],
     childStubs: [
@@ -200,11 +240,20 @@ async function renderMsel(
       { replace: AssessorViewComponent, with: AssessorViewStub },
       { replace: InvitationListComponent, with: InvitationListStub },
       { replace: MselPlaybookComponent, with: MselPlaybookStub },
+      { replace: MselAssistantComponent, with: MselAssistantStub },
+      { replace: MselAiBuildComponent, with: MselAiBuildStub },
     ],
     providers: [
+      ...permissionDataProviders({ system: ['UseAi'] }),
       ...mselLoadApiProviders(apis),
       { provide: XApiService, useValue: xApi },
       { provide: ActivatedRoute, useValue: route },
+      {
+        provide: MselAiBuildService,
+        useValue: { finished$, created$, isCreating: () => creating },
+      },
+      { provide: MselPageService, useValue: mselPageApi },
+      { provide: SignalRService, useValue: { selectMsel: vi.fn() } },
     ],
     inputs: {
       canEditMsel,
@@ -214,7 +263,15 @@ async function renderMsel(
       userTheme$: of(Theme.LIGHT),
     },
   });
-  return { ...rendered, apis, xApi, setQueryParams };
+  return {
+    ...rendered,
+    apis,
+    xApi,
+    setQueryParams,
+    finished$,
+    created$,
+    mselPageApi,
+  };
 }
 
 const nav = () =>
@@ -299,6 +356,89 @@ describe('MselComponent', () => {
       expect(endpoint).toHaveBeenCalledWith('msel-1');
     }
     expect(child(fixture, MselInfoStub)?.loggedInUserId()).toBe('user-me');
+  });
+
+  /**
+   * Verifies: the AI draft banner gets the MSEL and its build stage, and a build that finishes loads the MSEL and the pages it
+   * added again; another MSEL's does not.
+   * Interacts with: MselAiBuildService.finished$ (stub), the MSEL endpoints (stubs).
+   * Data: msel-1 at the Articles stage; builds of msel-2, then msel-1, finish.
+   */
+  it('shows the AI draft banner and reloads when the build finishes', async () => {
+    const { fixture, apis, finished$, mselPageApi } = await renderMsel({
+      canEditMsel: true,
+      msel: { ...MSEL, aiDraftStage: 'Articles' },
+    });
+    const banner = child(fixture, MselAiBuildStub);
+
+    expect(banner?.mselId()).toBe('msel-1');
+    expect(banner?.stage()).toBe('Articles');
+    expect(banner?.canEdit()).toBe(true);
+
+    finished$.next('msel-2');
+    expect(apis.msel.getMsel).toHaveBeenCalledTimes(1);
+    expect(mselPageApi.getMselPages).not.toHaveBeenCalled();
+    finished$.next('msel-1');
+    expect(apis.msel.getMsel).toHaveBeenCalledTimes(2);
+    expect(apis.scenarioEvent.getScenarioEventsByMsel).toHaveBeenCalledTimes(2);
+    expect(mselPageApi.getMselPages).toHaveBeenCalledWith('msel-1');
+    expect(
+      TestBed.inject(MselPageQuery)
+        .getAll()
+        .map((p) => p.name),
+    ).toEqual(['Read-In']);
+  });
+
+  /**
+   * Verifies: a build that finishes tells the tabs to load the scoring model it authored, and loads the Player applications
+   * it added; one created after the page opened joins the MSEL's SignalR group.
+   * Interacts with: MselAiBuildService.finished$ and created$ (stubs), MselDataService.scoringModelChanged$,
+   * PlayerApplicationDataService.loadByMsel, SignalRService.selectMsel.
+   * Data: msel-1 finishes; msel-1 is created.
+   */
+  it('loads what a finished build added and joins a created MSEL', async () => {
+    const { finished$, created$ } = await renderMsel({ creating: true });
+    const changed = vi.fn();
+    TestBed.inject(MselDataService).scoringModelChanged$.subscribe(changed);
+    const playerApps = vi
+      .spyOn(TestBed.inject(PlayerApplicationDataService), 'loadByMsel')
+      .mockImplementation(() => undefined);
+    const select = TestBed.inject(SignalRService).selectMsel;
+
+    created$.next({ requestedId: 'msel-1', mselId: 'msel-1' });
+    expect(select).toHaveBeenCalledWith('msel-1');
+
+    finished$.next('msel-1');
+    expect(changed).toHaveBeenCalledWith('msel-1');
+    expect(playerApps).toHaveBeenCalledWith('msel-1');
+  });
+
+  /**
+   * Verifies: a MSEL still being created from its design is not loaded until it exists; then it is, and one created under
+   * another id moves the page there.
+   * Interacts with: MselAiBuildService.isCreating and created$ (stubs), the MSEL endpoints (stubs), the router.
+   * Data: msel-1 being created; created as msel-1; a later create of msel-1 answered as msel-9.
+   */
+  it('waits for a MSEL being created before loading it', async () => {
+    const { apis, created$ } = await renderMsel({ creating: true });
+    expect(apis.msel.getMsel).not.toHaveBeenCalled();
+
+    created$.next({ requestedId: 'msel-2', mselId: 'msel-2' });
+    expect(apis.msel.getMsel).not.toHaveBeenCalled();
+    created$.next({ requestedId: 'msel-1', mselId: 'msel-1' });
+    expect(apis.msel.getMsel).toHaveBeenCalledTimes(1);
+
+    const navigate = vi
+      .spyOn(TestBed.inject(Router), 'navigate')
+      .mockResolvedValue(true);
+    created$.next({ requestedId: 'msel-1', mselId: 'msel-9' });
+    expect(navigate).toHaveBeenCalledWith([], {
+      queryParams: { msel: 'msel-9' },
+      queryParamsHandling: 'merge',
+    });
+    expect(TestBed.inject(SignalRService).selectMsel).toHaveBeenCalledWith(
+      'msel-9',
+    );
   });
 
   /**
@@ -559,5 +699,125 @@ describe('MselComponent', () => {
     expect(
       screen.queryByRole('button', { name: 'Administration' }),
     ).not.toBeInTheDocument();
+  });
+
+  /**
+   * Verifies: an MSEL editor gets Ask AI, which opens the assistant panel for this MSEL beside the tabs, and the panel closes itself.
+   * Interacts with: the Ask AI button, MselAssistantStub mselId and closePanel.
+   * Data: canEditMsel true; MSEL msel-1.
+   */
+  it('opens and closes Ask AI for an editor', async () => {
+    const { fixture } = await renderMsel({ canEditMsel: true });
+    const user = userEvent.setup();
+
+    await user.click(screen.getByRole('button', { name: 'Ask AI' }));
+    const panel = child(fixture, MselAssistantStub);
+    expect(panel.mselId()).toBe('msel-1');
+    panel.closePanel.emit();
+    fixture.detectChanges();
+
+    expect(child(fixture, MselAssistantStub)).toBeUndefined();
+  });
+
+  /**
+   * Verifies: the open Ask AI panel has a drag handle on its left edge, and the panel is as wide as the component says.
+   * Interacts with: MselComponent template, the resize handle.
+   * Data: canEditMsel true; the panel opened.
+   */
+  it('gives the open Ask AI panel a resize handle', async () => {
+    localStorage.removeItem('blueprint.askAiPanelWidth');
+    const { fixture } = await renderMsel({ canEditMsel: true });
+    const user = userEvent.setup();
+
+    await user.click(screen.getByRole('button', { name: 'Ask AI' }));
+    fixture.detectChanges();
+
+    expect(
+      screen.getByRole('separator', { name: 'Resize the Ask AI panel' }),
+    ).toBeInTheDocument();
+    const drawer = (
+      fixture.nativeElement as HTMLElement
+    ).querySelector<HTMLElement>('.assistant-drawer');
+    expect(drawer?.style.width).toBe('420px');
+  });
+
+  /**
+   * Verifies: dragging the panel's edge sets its width within what the window allows, and the width is remembered.
+   * Interacts with: the component's resize handlers, localStorage.
+   * Data: widths below the minimum, in range and above 80% of the window.
+   */
+  it('resizes the Ask AI panel within limits and remembers the width', async () => {
+    localStorage.removeItem('blueprint.askAiPanelWidth');
+    const { fixture } = await renderMsel({ canEditMsel: true });
+    const msel = fixture.componentInstance;
+    const max = Math.floor(window.innerWidth * 0.8);
+
+    expect(msel.assistantWidth).toBe(420);
+    msel.assistantResizing({ rectangle: { width: 100 } });
+    expect(msel.assistantWidth).toBe(320);
+    msel.assistantResizing({ rectangle: { width: 100000 } });
+    expect(msel.assistantWidth).toBe(max);
+
+    msel.assistantResizeEnd({ rectangle: { width: 500 } });
+    expect(localStorage.getItem('blueprint.askAiPanelWidth')).toBe(
+      String(Math.min(500, max)),
+    );
+  });
+
+  /**
+   * Verifies: without canEditMsel there is no Ask AI button and no panel.
+   * Interacts with: MselComponent template.
+   * Data: canEditMsel false.
+   */
+  it('hides Ask AI without canEditMsel', async () => {
+    const { fixture } = await renderMsel({ canEditMsel: false });
+
+    expect(
+      screen.queryByRole('button', { name: 'Ask AI' }),
+    ).not.toBeInTheDocument();
+    expect(child(fixture, MselAssistantStub)).toBeUndefined();
+  });
+
+  /**
+   * Verifies: the MSEL's own owner gets Ask AI and the AI build controls without EditMsels, as the API allows.
+   * Interacts with: MselPlus.hasRole, the Ask AI button, the AI draft banner (stub).
+   * Data: a MSEL created by the signed-in user, canEditMsel false.
+   */
+  /**
+   * Verifies: a MSEL editor who is not its owner gets Ask AI, which the API allows them, but not the build's controls,
+   * which the API leaves to owners and EditMsels.
+   * Interacts with: MselPlus.hasRole, the Ask AI button, the AI draft banner (stub).
+   * Data: the signed-in user is an Editor of a MSEL someone else created, canEditMsel false.
+   */
+  it('offers an editor Ask AI but not the build controls', async () => {
+    const { fixture } = await renderMsel({
+      canEditMsel: false,
+      msel: {
+        ...MSEL,
+        aiDraftStage: 'Articles',
+        userMselRoles: [
+          { userId: 'user-me', mselId: 'msel-1', role: MselRole.Editor },
+        ],
+      },
+    });
+
+    expect(
+      screen.getAllByRole('button', { name: 'Ask AI' }).length,
+    ).toBeGreaterThan(0);
+    expect(child(fixture, MselAiBuildStub)?.canEdit()).toBe(false);
+    expect(child(fixture, MselAiBuildStub)?.canDiscard()).toBe(false);
+  });
+
+  it('offers Ask AI and the build to the MSEL owner without canEditMsel', async () => {
+    const { fixture } = await renderMsel({
+      canEditMsel: false,
+      msel: { ...MSEL, createdBy: 'user-me', aiDraftStage: 'Articles' },
+    });
+
+    expect(
+      screen.getAllByRole('button', { name: 'Ask AI' }).length,
+    ).toBeGreaterThan(0);
+    expect(child(fixture, MselAiBuildStub)?.canEdit()).toBe(true);
+    expect(child(fixture, MselAiBuildStub)?.canDiscard()).toBe(true);
   });
 });

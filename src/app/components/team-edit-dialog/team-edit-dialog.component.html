@@ -92,6 +92,16 @@ project root for license information or contact permission@sei.cmu.edu for full 
             "
           >
             Description
+            @if (data.team.mselId && canUseAi()) {
+              <app-profile-writer
+                kind="team"
+                [mselId]="data.team.mselId"
+                [shortName]="teamShortNameFormControl.value"
+                [name]="teamNameFormControl.value"
+                [description]="descriptionFormControl.value"
+                (useProfile)="useProfile($event)"
+              />
+            }
           </p>
           <div>
             <angular-editor

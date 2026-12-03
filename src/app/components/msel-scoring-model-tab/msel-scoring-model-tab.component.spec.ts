@@ -1,6 +1,7 @@
 // Copyright 2026 Carnegie Mellon University. All Rights Reserved.
 // Released under a MIT (SEI)-style license. See LICENSE.md in the project root for license information.
 
+import { MselDataService } from 'src/app/data/msel/msel-data.service';
 import { describe, it, expect, vi } from 'vitest';
 import { Component, input, output } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -253,6 +254,57 @@ describe('MselScoringModelTabComponent', () => {
     expect(
       screen.queryByText('Changes have not been saved!'),
     ).not.toBeInTheDocument();
+  });
+
+  /**
+   * Verifies: a scoring model authored elsewhere (a build or Ask AI) is loaded again, but not over unsaved edits.
+   * Interacts with: MselDataService.scoringModelChanged$, MselScoringModelService.getMselScoringModel (stub).
+   * Data: a notice for msel-1 with nothing pending, then one with a link chosen but not saved.
+   */
+  it('reloads an authored model unless edits are unsaved', async () => {
+    const { fixture, scoringModelApi } = await renderTab();
+    const changed = TestBed.inject(MselDataService).scoringModelChanged$;
+    const loads = scoringModelApi.getMselScoringModel.mock.calls.length;
+
+    changed.next('msel-1');
+    expect(scoringModelApi.getMselScoringModel.mock.calls.length).toBe(
+      loads + 1,
+    );
+
+    const select = await linkSelect(fixture);
+    await select.open();
+    await select.clickOptions({ text: 'NCISS' });
+    fixture.detectChanges();
+    changed.next('msel-1');
+    expect(scoringModelApi.getMselScoringModel.mock.calls.length).toBe(
+      loads + 1,
+    );
+    expect(
+      screen.getByText('Changes have not been saved!'),
+    ).toBeInTheDocument();
+
+    // the MSEL loaded again while the link is unsaved takes what else changed, and keeps the planner's choice
+    const tab = fixture.componentInstance as unknown as {
+      msel: { description?: string; citeScoringModelId?: string };
+      cancelChanges: () => void;
+    };
+    const chosen = tab.msel.citeScoringModelId;
+    TestBed.inject(MselStore).update('msel-1', {
+      description: 'Reloaded',
+      citeScoringModelId: null,
+    });
+    fixture.detectChanges();
+    expect(tab.msel.description).toBe('Reloaded');
+    expect(tab.msel.citeScoringModelId).toBe(chosen);
+    expect(
+      screen.getByText('Changes have not been saved!'),
+    ).toBeInTheDocument();
+
+    // once the edit is cancelled, the model authored meanwhile is loaded
+    tab.cancelChanges();
+    expect(scoringModelApi.getMselScoringModel.mock.calls.length).toBe(
+      loads + 2,
+    );
   });
 
   /**

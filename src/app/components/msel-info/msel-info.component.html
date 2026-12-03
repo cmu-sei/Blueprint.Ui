@@ -162,11 +162,18 @@ project root for license information or contact permission@sei.cmu.edu for full 
                 <span class="msel-image-label">Card Image</span>
                 <div class="msel-image-row">
                   @if (mselImageUrl) {
-                    <img
-                      class="msel-image-preview"
-                      [src]="mselImageUrl"
-                      alt="Card image for {{ msel.name }}"
-                    />
+                    <button
+                      type="button"
+                      class="msel-image-button"
+                      (click)="viewMselImage()"
+                      title="View the image at full size"
+                    >
+                      <img
+                        class="msel-image-preview"
+                        [src]="mselImageUrl"
+                        alt="Card image for {{ msel.name }}"
+                      />
+                    </button>
                   } @else {
                     <span class="msel-image-none"
                       >No image. The event's cards show a generated
@@ -192,6 +199,20 @@ project root for license information or contact permission@sei.cmu.edu for full 
                           : 'Upload Image'
                       }}
                     </button>
+                    @if (canUseAi()) {
+                      <button
+                        mat-stroked-button
+                        [disabled]="isImageBusy"
+                        (click)="viewMselImage()"
+                        matTooltip="Asks the server's image model for a picture of the MSEL's scenario, and of what you ask for, replacing this one"
+                      >
+                        {{
+                          msel.imageDateModified
+                            ? 'Regenerate Image'
+                            : 'Generate Image'
+                        }}
+                      </button>
+                    }
                     @if (msel.imageDateModified) {
                       <button
                         mat-stroked-button
@@ -1100,6 +1121,26 @@ project root for license information or contact permission@sei.cmu.edu for full 
                   />
                 </mat-form-field>
               </div>
+              <div class="single-detail center-self">
+                <mat-form-field
+                  class="full-width"
+                  matTooltip="The language of the exercise material, as a BCP 47 tag such as en-US — maps to schema:inLanguage"
+                  matTooltipShowDelay="800"
+                >
+                  <mat-label>Language</mat-label>
+                  <input
+                    type="text"
+                    matInput
+                    placeholder="en-US"
+                    [(ngModel)]="msel.language"
+                    (cut)="isChanged = true"
+                    (change)="isChanged = true"
+                    (paste)="isChanged = true"
+                    (keypress)="isChanged = true"
+                    [disabled]="!canEditMsel()"
+                  />
+                </mat-form-field>
+              </div>
               <!-- row meta data -->
               @if (canManageMsel()) {
                 <div class="single-detail center-self">
@@ -1141,6 +1182,9 @@ project root for license information or contact permission@sei.cmu.edu for full 
                   />
                 </mat-form-field>
               </div>
+              @if (canSeeAiUsage()) {
+                <app-ai-usage [mselId]="msel.id" />
+              }
             </div>
           </div>
         }
@@ -1163,6 +1207,22 @@ project root for license information or contact permission@sei.cmu.edu for full 
                       fontIcon="mdi-square-edit-outline"
                     />
                   </button>
+                  <!-- the writer edits the page: it opens the page for editing, and what is used is saved with Save Changes -->
+                  @if (canUseAi()) {
+                    <button
+                      mat-icon-button
+                      type="button"
+                      (click)="requestPageEdit(page.id); writePageWithAi()"
+                      style="outline: none"
+                      [title]="'Write ' + page.name + ' with AI'"
+                      [attr.aria-label]="'Write ' + page.name + ' with AI'"
+                    >
+                      <mat-icon
+                        class="mdi-24px self-center"
+                        fontIcon="mdi-creation"
+                      />
+                    </button>
+                  }
                 }
                 <button
                   mat-icon-button
@@ -1244,6 +1304,26 @@ project root for license information or contact permission@sei.cmu.edu for full 
                     fontIcon="mdi-content-save-outline"
                   />
                 </button>
+                @if (canUseAi()) {
+                  <button
+                    mat-icon-button
+                    type="button"
+                    (click)="writePageWithAi()"
+                    style="outline: none"
+                    [title]="
+                      'Write ' +
+                      (changedMselPage.name || 'the page') +
+                      ' with AI'
+                    "
+                    [attr.aria-label]="
+                      'Write ' +
+                      (changedMselPage.name || 'the page') +
+                      ' with AI'
+                    "
+                  >
+                    <mat-icon class="mdi-24px" fontIcon="mdi-creation" />
+                  </button>
+                }
                 <button
                   mat-icon-button
                   (click)="cancelMselPageEdits()"

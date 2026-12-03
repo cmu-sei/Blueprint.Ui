@@ -78,7 +78,7 @@ project root for license information.
         [scoringModel]="authoredScoringModel"
         [canEdit]="canEdit()"
         [citeScoringModels]="scoringModelList"
-        (scoringModelChange)="authoredScoringModel = $event"
+        (scoringModelChange)="authoredSaved($event)"
       />
     } @else {
       <div class="link-row">

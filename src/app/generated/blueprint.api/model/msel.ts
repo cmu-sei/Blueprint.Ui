@@ -53,7 +53,17 @@ export interface Msel {
     useCite?: boolean;
     citeEvaluationId?: string | null;
     citeScoringModelId?: string | null;
+    /**
+     * Whether the MSEL authors its own CITE scoring model, which a MSEL drafted or copied from it gets a copy of
+     */
+    hasScoringModel?: boolean;
+    /**
+     * The banner Blueprint puts on the MSEL\'s Gallery articles: None, Exercise (the default), Tlp or Classification
+     */
     articleMarking?: string | null;
+    /**
+     * The TLP level (CLEAR, GREEN, AMBER, AMBER+STRICT, RED), or the classification banner\'s text
+     */
     articleMarkingText?: string | null;
     citeIntegrationType?: IntegrationType;
     useSteamfitter?: boolean;
@@ -110,6 +120,10 @@ export interface Msel {
     pages?: Array<MselPage> | null;
     invitations?: Array<Invitation> | null;
     mselCompetencies?: Array<MselCompetency> | null;
+    /**
+     * While the MSEL is being built with AI, the stage left: Injects, Articles or Finish
+     */
+    aiDraftStage?: string | null;
     mselTechniques?: Array<MselTechnique> | null;
 }
 export namespace Msel {
