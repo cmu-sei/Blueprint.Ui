@@ -87,6 +87,9 @@ export class MselAiBuildService {
     BehaviorSubject<MselBuildBuilder | null>
   >();
   private runs = new Map<string, Subscription>();
+  // the hub connection each run claimed the build under; a hub that reconnects mid-run has a new connection, and the API
+  // still holds the build for the old one until it times out, so every write of the run keeps to the one it claimed with
+  private connections = new Map<string, string>();
   // a MSEL's id when its build finishes, so its page reloads what the finish added
   readonly finished$ = new Subject<string>();
   // a MSEL created from its design: the id its page was opened under, and the id it has (another when that one was taken)
@@ -305,16 +308,22 @@ export class MselAiBuildService {
   private claim(mselId: string, takeOver: boolean): Observable<unknown> {
     const connectionId = this.signalRService.connectionId;
     if (!connectionId) {
+      this.connections.delete(mselId);
       return of(null);
     }
+    this.connections.set(mselId, connectionId);
     return this.api
       .claimMselBuild(mselId, connectionId, takeOver)
       .pipe(tap((builder) => this.noteBuilder(mselId, builder)));
   }
 
+  private connectionOf(mselId: string): string | undefined {
+    return this.connections.get(mselId) ?? this.signalRService.connectionId;
+  }
+
   // frees the build when this tab has it, so another tab can continue it at once
   private release(mselId: string) {
-    const connectionId = this.signalRService.connectionId;
+    const connectionId = this.connectionOf(mselId);
     if (connectionId) {
       this.api
         .releaseMselBuild(mselId, connectionId)
@@ -363,7 +372,7 @@ export class MselAiBuildService {
       counts: {},
     });
     return this.api
-      .writeMselInjects(mselId, this.signalRService.connectionId)
+      .writeMselInjects(mselId, this.connectionOf(mselId))
       .pipe(tap((status) => this.addWarnings(mselId, status.warnings)));
   }
 
@@ -430,7 +439,7 @@ export class MselAiBuildService {
     // a row's text has no graphics, so it is saved once, as written
     if (item.kind === 'inject') {
       return this.api
-        .writeMselRow(mselId, item.id, this.signalRService.connectionId)
+        .writeMselRow(mselId, item.id, this.connectionOf(mselId))
         .pipe(
           tap((written: MselBuildContent) =>
             this.addWarnings(mselId, written?.warnings),
@@ -438,7 +447,7 @@ export class MselAiBuildService {
         );
     }
     const isArticle = item.kind === 'article';
-    const connectionId = this.signalRService.connectionId;
+    const connectionId = this.connectionOf(mselId);
     const write = isArticle
       ? this.api.writeMselArticle(mselId, item.id, connectionId)
       : this.api.writeMselProfile(mselId, item.id, connectionId);
@@ -488,7 +497,7 @@ export class MselAiBuildService {
     }
     this.patch(mselId, { step: 'finish', stepStarted: Date.now() });
     return this.api
-      .finishMselBuild(mselId, this.signalRService.connectionId)
+      .finishMselBuild(mselId, this.connectionOf(mselId))
       .pipe(tap((finished) => this.done(mselId, finished)));
   }
 

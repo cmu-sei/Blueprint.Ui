@@ -473,6 +473,41 @@ describe('MselAiBuildService', () => {
   });
 
   /**
+   * Verifies: a hub that reconnects mid-run does not make the run's own writes look like another tab's: they keep the connection the build was claimed with.
+   * Interacts with: SignalRService.connectionId, MselBuildService writeMselRow, writeMselArticle, writeMselProfile, finishMselBuild.
+   * Data: the connection changes from tab-1 to tab-2 while the injects are written.
+   */
+  it('keeps writing under the connection it claimed with after a reconnect', async () => {
+    const hub = { connectionId: 'tab-1' };
+    const { service, api } = setup({
+      writeMselInjects: () => {
+        hub.connectionId = 'tab-2';
+        return of(ARTICLES);
+      },
+    });
+    Object.defineProperty(TestBed.inject(SignalRService), 'connectionId', {
+      get: () => hub.connectionId,
+    });
+
+    service.run('msel-1');
+    await settle();
+
+    expect(api.claimMselBuild).toHaveBeenCalledWith('msel-1', 'tab-1', false);
+    expect(api.writeMselRow).toHaveBeenCalledWith('msel-1', 'event-2', 'tab-1');
+    expect(api.writeMselArticle).toHaveBeenCalledWith(
+      'msel-1',
+      'event-1',
+      'tab-1',
+    );
+    expect(api.writeMselProfile).toHaveBeenCalledWith(
+      'msel-1',
+      'team-1',
+      'tab-1',
+    );
+    expect(api.finishMselBuild).toHaveBeenCalledWith('msel-1', 'tab-1');
+  });
+
+  /**
    * Verifies: when another tab has the build, the run writes nothing and says who has it, without calling it a failure.
    * Interacts with: MselBuildService.claimMselBuild (409), getMselBuildStatus (names the builder).
    * Data: Grace Hopper is building the MSEL.
