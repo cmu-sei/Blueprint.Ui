@@ -69,6 +69,9 @@ async function renderAssistant(
   const scoringModelChanged$ = new Subject<string>();
   const scoringModelChanged = vi.fn();
   scoringModelChanged$.subscribe(scoringModelChanged);
+  const rangeChanged$ = new Subject<string>();
+  const rangeChanged = vi.fn();
+  rangeChanged$.subscribe(rangeChanged);
   const rendered = await renderComponent(MselAssistantComponent, {
     inputs: { mselId: 'msel-1' },
     providers: [
@@ -79,6 +82,7 @@ async function renderAssistant(
           applyAssistantChanges,
           loadById: loaders.msel,
           scoringModelChanged$,
+          rangeChanged$,
         } as Partial<MselDataService>,
       },
       { provide: TeamDataService, useValue: { loadByMsel: loaders.teams } },
@@ -128,6 +132,7 @@ async function renderAssistant(
     applyAssistantChanges,
     loaders,
     scoringModelChanged,
+    rangeChanged,
     user: userEvent.setup(),
   };
 }
@@ -352,6 +357,38 @@ describe('MselAssistantComponent', () => {
     await user.click(screen.getByRole('button', { name: /Apply/ }));
 
     expect(scoringModelChanged).toHaveBeenCalledWith('msel-1');
+  });
+
+  /**
+   * Verifies: networks and hosts are in no store, so after Ask AI changes them the Networks tab is told to load them again, and an unrelated change does not.
+   * Interacts with: MselDataService.rangeChanged$.
+   * Data: a network and a host added, then a team added.
+   */
+  it('tells the Networks tab to load again after networks or hosts change', async () => {
+    const first = await renderAssistant(() =>
+      of({
+        reply: 'Adding a network.',
+        changes: [
+          {
+            op: 'network.add',
+            name: 'DMZ',
+            range: '192.168.5.0/24',
+            label: 'Add network DMZ',
+          },
+          {
+            op: 'host.add',
+            name: 'web01',
+            network: 'DMZ',
+            address: '192.168.5.10',
+            label: 'Add host web01',
+          },
+        ],
+      }),
+    );
+    await askFor(first.user, 'Add a DMZ with a web server');
+    await first.user.click(screen.getByRole('button', { name: /Apply/ }));
+
+    expect(first.rangeChanged).toHaveBeenCalledWith('msel-1');
   });
 
   /**

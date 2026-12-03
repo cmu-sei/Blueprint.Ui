@@ -215,6 +215,8 @@ export class MselDataService {
   // a MSEL whose authored scoring model was changed outside its editors, by a build or by Ask AI, so the tabs that show it
   // load it again; they otherwise load it only when the MSEL changes
   readonly scoringModelChanged$ = new Subject<string>();
+  // a MSEL's networks and hosts were changed outside the Networks tab, as by Ask AI, so the tab loads them again
+  readonly rangeChanged$ = new Subject<string>();
   private mselStore = inject(MselStore);
   private mselQuery = inject(MselQuery);
   private mselService = inject(MselService);

@@ -270,6 +270,14 @@ export class MselAssistantComponent {
     this.mselTechniqueDataService.loadByMsel(mselId);
     // pages added or rewritten, and a scoring model authored, show on the Info and Scoring Model tabs
     this.mselPageDataService.loadByMsel(mselId);
+    // networks and hosts are not in a store, so the Networks tab is told to load them again
+    if (
+      changes.some(
+        (c) => c.op?.startsWith('network.') || c.op?.startsWith('host.'),
+      )
+    ) {
+      this.mselDataService.rangeChanged$.next(mselId);
+    }
     // only a change that can author the scoring model reloads it, since reloading drops an editor's unsaved edits
     if (changes.some((c) => c.op === 'integration.add' || !!c.preset)) {
       this.mselDataService.scoringModelChanged$.next(mselId);
