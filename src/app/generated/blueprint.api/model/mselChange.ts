@@ -20,7 +20,7 @@
  */
 export interface MselChange { 
     /**
-     * team.add, team.update, organization.add, organization.update, card.add, card.update, competency.add, competency.remove, move.add, move.update, inject.add, inject.update, column.add, column.update, integration.add, page.add, page.update or technique.add
+     * team.add, team.update, organization.add, organization.update, card.add, card.update, competency.add, competency.remove, move.add, move.update, inject.add, inject.update, column.add, column.update, integration.add, page.add, page.update, technique.add, network.add, network.update, host.add or host.update
      */
     op?: string | null;
     target?: string | null;
@@ -103,6 +103,30 @@ export interface MselChange {
      * The inject an edit changes, set by the server from Target so a later apply finds the same one
      */
     scenarioEventId?: string | null;
+    /**
+     * A network\'s range in CIDR form, such as 10.20.1.0/24
+     */
+    range?: string | null;
+    /**
+     * What a host does, such as Workstation, Mail Server or Firewall
+     */
+    role?: string | null;
+    /**
+     * A host\'s operating system
+     */
+    operatingSystem?: string | null;
+    /**
+     * The name of the network a host\'s interface is on; with Address, the host\'s interface there
+     */
+    network?: string | null;
+    /**
+     * The host\'s address on Network, inside that network\'s range
+     */
+    address?: string | null;
+    /**
+     * The short names of the organizations and teams a network or host is linked to; the whole new list for an edit
+     */
+    linkedTo?: Array<string> | null;
     /**
      * The change as the planner reads it, written by the server
      */
