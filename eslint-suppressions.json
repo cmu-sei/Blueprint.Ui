@@ -1712,6 +1712,11 @@
       "count": 2
     }
   },
+  "src/app/components/msel-networks/msel-networks.component.ts": {
+    "@typescript-eslint/no-deprecated": {
+      "count": 8
+    }
+  },
   "src/app/components/msel-page/msel-page.component.ts": {
     "@typescript-eslint/no-unnecessary-type-assertion": {
       "count": 1
@@ -3180,7 +3185,7 @@
       "count": 4
     },
     "@typescript-eslint/no-unused-vars": {
-      "count": 6
+      "count": 5
     }
   },
   "src/app/data/team/team-data.service.ts": {
@@ -3404,7 +3409,7 @@
       "count": 2
     },
     "@typescript-eslint/no-floating-promises": {
-      "count": 7
+      "count": 6
     },
     "@typescript-eslint/no-misused-promises": {
       "count": 1
