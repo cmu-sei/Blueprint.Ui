@@ -91,7 +91,6 @@ export class MselPlus implements Msel {
   showMoveOnFacilitatorView?: boolean;
   showGroupOnFacilitatorView?: boolean;
   showIntegrationTargetOnFacilitatorView?: boolean;
-  deploymentId?: string | null;
   currentMoveNumber?: number | null;
   currentGroupNumber?: number | null;
   currentGroupStartedAt?: Date | null;

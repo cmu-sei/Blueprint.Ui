@@ -22,7 +22,7 @@ import { ScenarioEventPosition } from './scenarioEventPosition';
 export interface MselExecution { 
     mselId?: string;
     status?: MselItemStatus;
-    deploymentId?: string | null;
+    mselRunId?: string | null;
     startTime?: Date;
     currentMoveNumber?: number | null;
     currentGroupNumber?: number | null;

@@ -19,6 +19,8 @@ import {
   AutomationService,
   AutomationStatus,
   Msel,
+  MselExecution,
+  MselExecutionService,
   MselImageService,
   MselItemStatus,
   MselRole,
@@ -53,7 +55,6 @@ const msel = (
   id,
   name,
   status: MselItemStatus.Deployed,
-  deploymentId: `dep-${id}`,
   userMselRoles: roles.map((role) => ({ userId: ME, mselId: id, role })),
   ...extra,
 });
@@ -90,6 +91,12 @@ async function renderFacilitate(
       (mselId: string, kind?: AutomationRunKind) => Observable<AutomationRun[]>
     >(overrides.runs ?? (() => of([]))),
   } satisfies ApiStub<AutomationService>;
+  // each MSEL's automation belongs to its run dep-<id>
+  const executionApi = {
+    getMselExecution: vi.fn((mselId: string) =>
+      of<MselExecution>({ mselId, mselRunId: `dep-${mselId}` }),
+    ),
+  } satisfies ApiStub<MselExecutionService>;
   const permissionApis = permissionApiStubs({ system: permissions });
   const rendered = await renderComponent(FacilitateComponent, {
     imports: [MatButtonModule, MatIconModule, MatProgressSpinnerModule],
@@ -106,6 +113,7 @@ async function renderFacilitate(
       PermissionDataService,
       { provide: MselService, useValue: mselApi },
       { provide: AutomationService, useValue: automationApi },
+      { provide: MselExecutionService, useValue: executionApi },
       {
         provide: MselImageService,
         useValue: {
@@ -183,7 +191,7 @@ describe('FacilitateComponent', () => {
 
   /**
    * Verifies: a card says where its exercise is, that its automation is paused, and how many of its tasks' newest runs in this deployment failed or are running.
-   * Interacts with: AutomationService.getAutomationRunsByMsel (stub), DeploymentRuns.
+   * Interacts with: AutomationService.getAutomationRunsByMsel and MselExecutionService.getMselExecution (stubs), DeploymentRuns.
    * Data: Alpha at move 2 group 1, paused; t-1 failed, t-2 running, and an earlier deployment's failed run.
    */
   it('says how each exercise stands', async () => {
@@ -196,19 +204,19 @@ describe('FacilitateComponent', () => {
                 {
                   id: 'a',
                   automationTaskId: 't-1',
-                  deploymentId: 'dep-msel-1',
+                  mselRunId: 'dep-msel-1',
                   status: AutomationStatus.Failed,
                 },
                 {
                   id: 'b',
                   automationTaskId: 't-2',
-                  deploymentId: 'dep-msel-1',
+                  mselRunId: 'dep-msel-1',
                   status: AutomationStatus.Running,
                 },
                 {
                   id: 'c',
                   automationTaskId: 't-3',
-                  deploymentId: 'old',
+                  mselRunId: 'old',
                   status: AutomationStatus.Failed,
                 },
               ]

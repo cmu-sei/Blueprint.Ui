@@ -19,10 +19,13 @@ export class DeploymentRuns {
   readonly byTask = new Map<string, AutomationRun[]>();
   private readonly succeeded = new Set<string>();
 
-  /** runs: the MSEL's exercise runs, newest first; only the deployment's count. */
-  constructor(runs: AutomationRun[], deploymentId: string | null | undefined) {
+  /**
+   * runs: the MSEL's exercise runs, newest first; only those of mselRunId, the MSEL run its automation belongs to now
+   * (the execution's), count.
+   */
+  constructor(runs: AutomationRun[], mselRunId: string | null | undefined) {
     runs
-      .filter((r) => !!deploymentId && r.deploymentId === deploymentId)
+      .filter((r) => !!mselRunId && r.mselRunId === mselRunId)
       .forEach((r) => {
         if (!r.automationTaskId) return;
         this.byTask.set(r.automationTaskId, [

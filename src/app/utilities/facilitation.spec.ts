@@ -38,8 +38,8 @@ const run = (
   id: string,
   taskId: string,
   status: AutomationStatus,
-  deploymentId = 'dep-2',
-): AutomationRun => ({ id, automationTaskId: taskId, status, deploymentId });
+  mselRunId = 'dep-2',
+): AutomationRun => ({ id, automationTaskId: taskId, status, mselRunId });
 
 describe('DeploymentRuns', () => {
   /**

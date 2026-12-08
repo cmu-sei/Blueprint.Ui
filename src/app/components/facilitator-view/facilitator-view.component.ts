@@ -383,6 +383,8 @@ export class FacilitatorViewComponent implements ScenarioEventView {
         if (execution?.mselId !== this.executionMselId) return;
         this.execution = execution;
         this.renumber();
+        // the execution names the MSEL run whose runs count
+        this.rebuildRuns();
       });
   }
 
@@ -428,7 +430,7 @@ export class FacilitatorViewComponent implements ScenarioEventView {
   private rebuildRuns() {
     this.deploymentRuns = new DeploymentRuns(
       this.exerciseRuns,
-      this.msel.deploymentId,
+      this.execution?.mselRunId,
     );
     this.rescore();
   }

@@ -28,7 +28,7 @@ const RUNS: AutomationRun[] = [
   {
     id: 'r-3',
     automationTaskId: 't-2',
-    deploymentId: 'dep-1',
+    mselRunId: 'dep-1',
     source: AutomationRunSource.Rerun,
     requestedBy: 'user-1',
     status: AutomationStatus.Running,
@@ -37,7 +37,7 @@ const RUNS: AutomationRun[] = [
   {
     id: 'r-2',
     automationTaskId: 't-2',
-    deploymentId: 'dep-1',
+    mselRunId: 'dep-1',
     source: AutomationRunSource.Chain,
     status: AutomationStatus.Failed,
     statusDetail: 'exit code 1',
@@ -63,7 +63,7 @@ const RUNS: AutomationRun[] = [
   {
     id: 'r-1',
     automationTaskId: 't-2',
-    deploymentId: 'dep-0',
+    mselRunId: 'dep-0',
     status: AutomationStatus.Succeeded,
   },
 ];

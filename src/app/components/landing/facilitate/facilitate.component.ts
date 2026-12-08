@@ -10,13 +10,14 @@ import {
   ComnSettingsService,
   CrucibleLandingBackgroundDirective,
 } from '@cmusei/crucible-common';
-import { Subject, combineLatest, of } from 'rxjs';
+import { Subject, combineLatest, forkJoin, of } from 'rxjs';
 import { catchError, filter, take, takeUntil } from 'rxjs/operators';
 import {
   AutomationRunKind,
   AutomationService,
   AutomationStatus,
   Msel,
+  MselExecutionService,
   SystemPermission,
 } from 'src/app/generated/blueprint.api';
 import { MselImageDataService } from 'src/app/data/msel/msel-image-data.service';
@@ -60,6 +61,7 @@ export class FacilitateComponent implements OnDestroy, OnInit {
   private mselDataService = inject(MselDataService);
   private mselImageDataService = inject(MselImageDataService);
   private automationService = inject(AutomationService);
+  private mselExecutionService = inject(MselExecutionService);
   private permissionDataService = inject(PermissionDataService);
   private userDataService = inject(UserDataService);
   private currentUserQuery = inject(CurrentUserQuery);
@@ -122,17 +124,22 @@ export class FacilitateComponent implements OnDestroy, OnInit {
   }
 
   private loadRunCounts(msel: Msel) {
-    this.automationService
-      .getAutomationRunsByMsel(msel.id, AutomationRunKind.Exercise)
+    // the runs, and the execution, which names the MSEL run whose runs count
+    forkJoin([
+      this.automationService
+        .getAutomationRunsByMsel(msel.id, AutomationRunKind.Exercise)
+        .pipe(take(1)),
+      this.mselExecutionService.getMselExecution(msel.id).pipe(take(1)),
+    ])
       .pipe(
-        take(1),
         // a failed count leaves the card usable; the Facilitator View reports its own errors
         catchError(() => of(null)),
         takeUntil(this.unsubscribe$),
       )
-      .subscribe((runs) => {
-        if (!runs) return;
-        const deployment = new DeploymentRuns(runs, msel.deploymentId);
+      .subscribe((answer) => {
+        if (!answer) return;
+        const [runs, execution] = answer;
+        const deployment = new DeploymentRuns(runs, execution.mselRunId);
         const latest = [...deployment.byTask.values()].map((r) => r[0].status);
         this.runCounts[msel.id] = {
           failed: latest.filter((s) =>

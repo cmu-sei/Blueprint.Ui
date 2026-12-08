@@ -37,7 +37,7 @@ export interface AutomationRun {
     source?: AutomationRunSource;
     parentRunId?: string | null;
     rerunOfRunId?: string | null;
-    deploymentId?: string | null;
+    mselRunId?: string | null;
     playerViewId?: string | null;
     requestedBy?: string | null;
     triggerChain?: boolean;

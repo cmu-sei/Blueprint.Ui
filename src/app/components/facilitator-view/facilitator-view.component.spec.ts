@@ -72,7 +72,6 @@ const MSEL: Msel = {
   id: 'msel-1',
   name: 'Exercise Alpha',
   status: MselItemStatus.Deployed,
-  deploymentId: 'dep-1',
   startTime: new Date('2026-01-01T10:00:00Z'),
   currentMoveNumber: 1,
   currentGroupNumber: 0,
@@ -175,7 +174,7 @@ const RUNS: AutomationRun[] = [
     mselId: 'msel-1',
     automationTaskId: 't-1',
     kind: AutomationRunKind.Exercise,
-    deploymentId: 'dep-1',
+    mselRunId: 'dep-1',
     status: AutomationStatus.Failed,
     dateCreated: new Date('2026-01-01T10:15:00Z'),
     results: [],
@@ -184,6 +183,7 @@ const RUNS: AutomationRun[] = [
 // the server's numbering, which differs from the client's on purpose: se-2 is in group 1
 const EXECUTION: MselExecution = {
   mselId: 'msel-1',
+  mselRunId: 'dep-1',
   currentMoveNumber: n(1),
   currentGroupNumber: n(0),
   automationPaused: false,
@@ -440,7 +440,7 @@ describe('FacilitatorViewComponent', () => {
       mselId: 'msel-1',
       automationTaskId: 't-2',
       kind: AutomationRunKind.Exercise,
-      deploymentId: 'dep-1',
+      mselRunId: 'dep-1',
       status: AutomationStatus.Pending,
       dateCreated: new Date('2026-01-01T11:00:00Z'),
       results: [],

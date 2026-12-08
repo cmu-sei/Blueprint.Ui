@@ -43,7 +43,7 @@ const RUNS: AutomationRun[] = [
   {
     id: 'r-2',
     automationTaskId: 't-2',
-    deploymentId: 'dep-1',
+    mselRunId: 'dep-1',
     status: AutomationStatus.Failed,
     startedAt: new Date('2026-01-01T10:45:09Z'),
     results: [{ id: 'res-2', vmName: 'web-01', actualOutput: 'exit code 1' }],
@@ -51,7 +51,7 @@ const RUNS: AutomationRun[] = [
   {
     id: 'r-1',
     automationTaskId: 't-1',
-    deploymentId: 'dep-1',
+    mselRunId: 'dep-1',
     status: AutomationStatus.Running,
     results: [{ id: 'res-1', vmName: 'web-01' }],
   },
