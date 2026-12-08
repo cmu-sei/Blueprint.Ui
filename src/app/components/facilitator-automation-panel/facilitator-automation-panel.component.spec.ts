@@ -60,6 +60,7 @@ const RUNS: AutomationRun[] = [
 async function renderPanel(
   canAct = true,
   scores = new Map<string, TaskScore>(),
+  tasks: AutomationTask[] = TASKS,
 ) {
   const api = {
     runAutomationTask: vi.fn<
@@ -87,10 +88,10 @@ async function renderPanel(
   const rendered = await renderComponent(FacilitatorAutomationPanelComponent, {
     providers: [{ provide: AutomationService, useValue: api }],
     inputs: {
-      tasks: TASKS,
+      tasks,
       runs: new DeploymentRuns(RUNS, 'dep-1'),
       canAct,
-      taskNames: new Map(TASKS.map((t) => [t.id, t.name])),
+      taskNames: new Map(tasks.map((t) => [t.id, t.name])),
       scores,
     },
   });
@@ -187,6 +188,31 @@ describe('FacilitatorAutomationPanelComponent', () => {
     expect(screen.getByRole('alert')).toHaveTextContent(
       'Notify Blue Team could not be run.',
     );
+  });
+
+  /**
+   * Verifies: a task that cannot be run shows its Run button disabled but still hoverable, so its tooltip says why, and a click does not run it.
+   * Interacts with: the Run button (disabledInteractive), its tooltip, AutomationService.runAutomationTask (stub).
+   * Data: t-3 disabled, never run.
+   */
+  it('says why a task cannot be run', async () => {
+    const user = userEvent.setup();
+    const { api } = await renderPanel(true, new Map(), [
+      ...TASKS.slice(0, 2),
+      { ...TASKS[2], enabled: false },
+    ]);
+    const run = row('Notify Blue Team').getByRole('button', {
+      name: 'Run Notify Blue Team',
+    });
+
+    expect(run).toHaveAttribute('aria-disabled', 'true');
+    await user.click(run);
+    await user.hover(run);
+
+    expect(api.runAutomationTask).not.toHaveBeenCalled();
+    expect(
+      await screen.findByText('The task is disabled.'),
+    ).toBeInTheDocument();
   });
 
   /**

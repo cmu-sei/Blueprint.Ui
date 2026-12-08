@@ -3,7 +3,9 @@
 
 .drawer {
   padding: 8px 16px 16px;
-  width: min(520px, 90vw);
+  // the drawer around it is as wide as this, so its padding counts toward the cap
+  box-sizing: border-box;
+  width: min(560px, 90vw);
 }
 
 .drawer-header {

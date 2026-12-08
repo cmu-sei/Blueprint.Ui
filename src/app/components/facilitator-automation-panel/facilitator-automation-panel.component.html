@@ -61,6 +61,7 @@ Released under a MIT (SEI)-style license. See LICENSE.md in the project root for
                 type="button"
                 (click)="rerun(task, latestRun)"
                 [disabled]="!!cannotRerun(task, latestRun)"
+                disabledInteractive
                 [matTooltip]="cannotRerun(task, latestRun)"
                 [attr.aria-label]="'Rerun ' + task.name"
               >
@@ -73,6 +74,7 @@ Released under a MIT (SEI)-style license. See LICENSE.md in the project root for
                 type="button"
                 (click)="run(task)"
                 [disabled]="!!cannotRun(task)"
+                disabledInteractive
                 [matTooltip]="cannotRun(task)"
                 [attr.aria-label]="'Run ' + task.name"
               >

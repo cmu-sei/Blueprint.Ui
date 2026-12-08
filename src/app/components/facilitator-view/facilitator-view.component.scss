@@ -139,4 +139,7 @@ td {
 
 .history-drawer {
   border-left: 1px solid var(--mat-sys-outline-variant);
+  // as wide as the history needs, not Material's fixed sidenav width, up to most of the window
+  width: auto;
+  max-width: 90vw;
 }

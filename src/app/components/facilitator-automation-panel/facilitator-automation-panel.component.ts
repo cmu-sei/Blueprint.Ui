@@ -101,11 +101,14 @@ export class FacilitatorAutomationPanelComponent {
     return canCancel(run, this.canAct());
   }
 
+  // the buttons stay hoverable while disabled (disabledInteractive), to show why, so a click is checked here
   run(task: AutomationTask) {
+    if (this.cannotRun(task)) return;
     this.act(this.runData.run(task.id), `${task.name} could not be run.`);
   }
 
   rerun(task: AutomationTask, run: AutomationRun) {
+    if (this.cannotRerun(task, run)) return;
     this.act(
       this.runData.rerun(run.id),
       `${task.name} could not be run again.`,
