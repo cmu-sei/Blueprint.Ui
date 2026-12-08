@@ -23,6 +23,7 @@ import {
   MselPageService,
   MselRole,
   MselUnit,
+  PlayerApplicationService,
 } from 'src/app/generated/blueprint.api';
 import { MselPageQuery } from 'src/app/data/msel-page/msel-page.query';
 import { MselUnitStore } from 'src/app/data/msel-unit/msel-unit.store';
@@ -215,6 +216,10 @@ async function renderMsel(
   const mselPageApi = {
     getMselPages: vi.fn(() => of(structuredClone(mselPages))),
   };
+  // a finished build loads the Player applications it added
+  const playerApplicationApi = {
+    getApplicationsByMsel: vi.fn(() => of([])),
+  };
   const rendered = await renderComponent(MselComponent, {
     imports: [MatButtonModule, MatIconModule, MatListModule, MatSidenavModule],
     childStubs: [
@@ -253,6 +258,7 @@ async function renderMsel(
         useValue: { finished$, created$, isCreating: () => creating },
       },
       { provide: MselPageService, useValue: mselPageApi },
+      { provide: PlayerApplicationService, useValue: playerApplicationApi },
       { provide: SignalRService, useValue: { selectMsel: vi.fn() } },
     ],
     inputs: {
@@ -271,6 +277,7 @@ async function renderMsel(
     finished$,
     created$,
     mselPageApi,
+    playerApplicationApi,
   };
 }
 
@@ -361,14 +368,15 @@ describe('MselComponent', () => {
   /**
    * Verifies: the AI draft banner gets the MSEL and its build stage, and a build that finishes loads the MSEL and the pages it
    * added again; another MSEL's does not.
-   * Interacts with: MselAiBuildService.finished$ (stub), the MSEL endpoints (stubs).
+   * Interacts with: MselAiBuildService.finished$ (stub), the MSEL, page and Player application endpoints (stubs).
    * Data: msel-1 at the Articles stage; builds of msel-2, then msel-1, finish.
    */
   it('shows the AI draft banner and reloads when the build finishes', async () => {
-    const { fixture, apis, finished$, mselPageApi } = await renderMsel({
-      canEditMsel: true,
-      msel: { ...MSEL, aiDraftStage: 'Articles' },
-    });
+    const { fixture, apis, finished$, mselPageApi, playerApplicationApi } =
+      await renderMsel({
+        canEditMsel: true,
+        msel: { ...MSEL, aiDraftStage: 'Articles' },
+      });
     const banner = child(fixture, MselAiBuildStub);
 
     expect(banner?.mselId()).toBe('msel-1');
@@ -378,10 +386,14 @@ describe('MselComponent', () => {
     finished$.next('msel-2');
     expect(apis.msel.getMsel).toHaveBeenCalledTimes(1);
     expect(mselPageApi.getMselPages).not.toHaveBeenCalled();
+    expect(playerApplicationApi.getApplicationsByMsel).not.toHaveBeenCalled();
     finished$.next('msel-1');
     expect(apis.msel.getMsel).toHaveBeenCalledTimes(2);
     expect(apis.scenarioEvent.getScenarioEventsByMsel).toHaveBeenCalledTimes(2);
     expect(mselPageApi.getMselPages).toHaveBeenCalledWith('msel-1');
+    expect(playerApplicationApi.getApplicationsByMsel).toHaveBeenCalledWith(
+      'msel-1',
+    );
     expect(
       TestBed.inject(MselPageQuery)
         .getAll()
