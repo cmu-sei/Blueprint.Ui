@@ -20,6 +20,7 @@ import {
 } from '@cmusei/crucible-common';
 import { MselDataService } from 'src/app/data/msel/msel-data.service';
 import { PageDraftResult } from 'src/app/generated/blueprint.api';
+import { HtmlToText } from 'src/app/utilities/html-to-text';
 
 export interface MselPageDraftDialogData {
   mselId: string;
@@ -65,8 +66,7 @@ export class MselPageDraftDialogComponent {
 
   constructor() {
     this.dialogRef.disableClose = true;
-    this.hasContent =
-      (this.data.content ?? '').replace(/<[^>]*>/g, '').trim().length > 0;
+    this.hasContent = HtmlToText.hasText(this.data.content);
   }
 
   // a page with content is changed as asked; an empty one is written for its name

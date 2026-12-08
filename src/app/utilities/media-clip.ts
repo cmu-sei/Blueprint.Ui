@@ -965,7 +965,7 @@ function escapeVtt(text: string): string {
   return (text ?? '')
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
-    .replace(/-->/g, '->');
+    .replace(/>/g, '&gt;');
 }
 
 // ------------------------------------------------------------------------------------------------

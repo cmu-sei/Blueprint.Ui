@@ -8,6 +8,7 @@ import { MatDialogRef, MAT_DIALOG_DATA } from '@angular/material/dialog';
 import { firstValueFrom } from 'rxjs';
 import { take } from 'rxjs/operators';
 import { prepareImages } from 'src/app/utilities/svg-to-png';
+import { HtmlToText } from 'src/app/utilities/html-to-text';
 import {
   ClipFormat,
   insertMedia,
@@ -136,7 +137,7 @@ export class DataValueDraftDialogComponent {
   ) {
     dialogRef.disableClose = true;
     this.currentValue = data.values[data.dataField.id] ?? '';
-    this.hasValue = this.currentValue.replace(/<[^>]*>/g, '').trim().length > 0;
+    this.hasValue = HtmlToText.hasText(this.currentValue);
     this.action = this.hasValue
       ? DataValueDraftAction.Rewrite
       : DataValueDraftAction.Draft;

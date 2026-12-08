@@ -134,7 +134,7 @@ describe('media-clip', () => {
    */
   it('writes the cues as WebVTT', () => {
     expect(toWebVtt([{ start: 61.5, end: 62.25, text: 'A <b> & --> c' }])).toBe(
-      'WEBVTT\n\n00:01:01.500 --> 00:01:02.250\nA &lt;b> &amp; -> c\n',
+      'WEBVTT\n\n00:01:01.500 --> 00:01:02.250\nA &lt;b&gt; &amp; --&gt; c\n',
     );
   });
 
