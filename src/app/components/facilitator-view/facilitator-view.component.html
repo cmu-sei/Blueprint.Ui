@@ -187,16 +187,16 @@ Released under a MIT (SEI)-style license. See LICENSE.md in the project root for
           </tr>
         </thead>
         <tbody>
+          @let rows = displayRows;
+          @let oddMoves = oddBandMoves(rows);
           @for (
-            row of displayRows;
+            row of rows;
             track row.type + (row.event?.id ?? row.groupKey ?? row.moveNumber)
           ) {
             @if (row.type === 'move') {
               <tr
                 class="move-header-row"
-                [class.move-completed]="
-                  moveTone(row.moveNumber) === 'completed'
-                "
+                [class.move-band-odd]="oddMoves.has(row.moveNumber)"
               >
                 <td class="expand-col">
                   <button
@@ -230,9 +230,9 @@ Released under a MIT (SEI)-style license. See LICENSE.md in the project root for
                     <span class="section-status">{{
                       moveStatus(row.moveNumber)
                     }}</span>
-                    @if (canAct) {
+                    @if (canAct && canStartMove(row.moveNumber)) {
                       <button
-                        matButton="tonal"
+                        matButton="outlined"
                         type="button"
                         class="section-action"
                         (click)="startMove(row.moveNumber, $event)"
@@ -248,7 +248,10 @@ Released under a MIT (SEI)-style license. See LICENSE.md in the project root for
             @if (
               row.type === 'group' && sections.moveNumbers.has(row.moveNumber)
             ) {
-              <tr class="group-header-row">
+              <tr
+                class="group-header-row"
+                [class.move-band-odd]="oddMoves.has(row.moveNumber)"
+              >
                 <td class="expand-col">
                   <button
                     matIconButton
@@ -286,9 +289,9 @@ Released under a MIT (SEI)-style license. See LICENSE.md in the project root for
                         [label]="groupWaiting(row) + ' tasks waiting'"
                       />
                     }
-                    @if (canAct) {
+                    @if (canAct && canStartGroup(row)) {
                       <button
-                        matButton
+                        matButton="outlined"
                         type="button"
                         class="section-action"
                         (click)="startGroup(row, $event)"
@@ -306,7 +309,11 @@ Released under a MIT (SEI)-style license. See LICENSE.md in the project root for
               sections.moveNumbers.has(row.moveNumber) &&
               sections.groupKeys.has(row.groupKey)
             ) {
-              <tr [style]="getRowStyle(row.event)">
+              <tr
+                class="event-row"
+                [class.move-band-odd]="oddMoves.has(row.moveNumber)"
+                [style]="getRowStyle(row.event)"
+              >
                 <td class="expand-col">
                   <button
                     matIconButton
@@ -371,7 +378,10 @@ Released under a MIT (SEI)-style license. See LICENSE.md in the project root for
                 }
               </tr>
               @if (sections.eventIds.has(row.event.id)) {
-                <tr class="detail-row">
+                <tr
+                  class="detail-row"
+                  [class.move-band-odd]="oddMoves.has(row.moveNumber)"
+                >
                   <td [attr.colspan]="columnCount">
                     @if (eventTasks(row.event).length > 0) {
                       <app-facilitator-automation-panel

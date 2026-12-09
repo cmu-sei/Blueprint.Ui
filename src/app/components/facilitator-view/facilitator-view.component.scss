@@ -93,21 +93,48 @@ td {
   text-align: right;
 }
 
-.move-header-row td {
-  padding: 8px;
-  background-color: var(--mat-sys-primary-container);
-  color: var(--mat-sys-on-primary-container);
-  border-top: 2px solid var(--mat-sys-primary);
+// Every other move, with its groups and events, has the other background, so a move reads as one block.
+// An event's highlight is a tint over its move's background (getRowStyle).
+// In light mode the lighter one is a light grey rather than white, where a button's hover barely shows.
+tbody tr {
+  background-color: var(--mat-sys-surface-container-low);
+  color: var(--mat-sys-on-surface);
 }
 
-.move-header-row.move-completed td {
-  background-color: var(--mat-sys-surface-container-high);
-  color: var(--mat-sys-on-surface);
-  border-top-color: var(--mat-sys-outline);
+tbody tr.move-band-odd {
+  background-color: var(--mat-sys-surface-dim);
+}
+
+:host-context(.darkMode) tbody tr {
+  background-color: var(--mat-sys-surface-container-lowest);
+}
+
+:host-context(.darkMode) tbody tr.move-band-odd {
+  background-color: var(--mat-sys-surface-container-highest);
+}
+
+// The lines get thinner and the rows step in at each level: move, group, event.
+.move-header-row td {
+  padding: 8px;
+  border-top: 4px solid var(--mat-sys-primary);
 }
 
 .group-header-row td {
-  background-color: var(--mat-sys-surface-container);
+  border-top: 2px solid var(--mat-sys-outline);
+  // the same right edge as the move headers' Start buttons
+  padding-right: 8px;
+
+  &.expand-col {
+    padding-left: 8px;
+  }
+
+  .section-header-content {
+    padding-left: 16px;
+  }
+}
+
+.event-row > td.expand-col {
+  padding-left: 12px;
 }
 
 .section-header-content {
@@ -130,7 +157,7 @@ td {
 }
 
 .detail-row > td {
-  padding: 0;
+  padding: 0 0 0 48px;
 }
 
 .detail-note {

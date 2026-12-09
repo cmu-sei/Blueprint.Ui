@@ -2,8 +2,9 @@
 // Released under a MIT (SEI)-style license. See LICENSE.md in the project root for license information.
 
 .panel {
-  padding: 8px 16px 12px;
-  background-color: var(--mat-sys-surface-container-lowest);
+  // no right padding, so the actions end where the move and group headers' Start buttons do
+  padding: 8px 0 12px 16px;
+  // no background of its own: it shows the background of the move it is in
   border-top: 1px solid var(--mat-sys-outline-variant);
 }
 
@@ -27,9 +28,10 @@
   white-space: nowrap;
 }
 
-.panel-actions {
-  white-space: nowrap;
-  text-align: right;
+.panel-action-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
 }
 
 .panel-note {

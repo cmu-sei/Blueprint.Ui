@@ -191,7 +191,6 @@ export class FacilitatorViewComponent implements ScenarioEventView {
   userNames = new Map<string, string>();
   onlyEventsWithTasks = this.uiDataService.getFacilitatorOnlyEventsWithTasks();
   readonly sections = new MselSectionExpansion();
-  private sectionsOpened = false;
   drawerTask: AutomationTask | null = null;
   showRealTime = this.uiDataService.useRealTime();
   readonly filterChange = new Subject<string>();
@@ -495,22 +494,9 @@ export class FacilitatorViewComponent implements ScenarioEventView {
 
   /**
    * The rows: every move and group, so a move can always be started, and the events the search and the toggle leave.
-   * The events stay in time order, the order the moves and groups run in.
+   * The events stay in time order, the order the moves and groups run in. Every move starts collapsed.
    */
   get displayRows(): MselSectionRow[] {
-    const rows = this.buildRows();
-    // a facilitator works through the moves and groups, so they start open; the events start closed
-    if (!this.sectionsOpened && rows.some((r) => r.type === 'event')) {
-      this.sectionsOpened = true;
-      rows.forEach((r) => {
-        if (r.type === 'move') this.sections.moveNumbers.add(r.moveNumber);
-        if (r.type === 'group') this.sections.groupKeys.add(r.groupKey);
-      });
-    }
-    return rows;
-  }
-
-  private buildRows(): MselSectionRow[] {
     const rows = buildSectionRows(
       this.displayedScenarioEvents,
       this.moveAndGroupNumbers,
@@ -573,8 +559,14 @@ export class FacilitatorViewComponent implements ScenarioEventView {
     return `Scheduled ${formatOffset(move.deltaSeconds ?? 0)} · ${relativeTime(at, this.now())}`;
   }
 
-  moveTone(moveNumber: number) {
-    return moveState(moveNumber, this.position);
+  /** The moves on the second of the two alternating backgrounds: every other move, in the order the rows show them. */
+  oddBandMoves(rows: MselSectionRow[]): Set<number> {
+    return new Set(
+      rows
+        .filter((r) => r.type === 'move')
+        .map((r) => r.moveNumber)
+        .filter((_, i) => i % 2 === 1),
+    );
   }
 
   isCurrentGroup(row: MselSectionRow): boolean {
@@ -597,6 +589,42 @@ export class FacilitatorViewComponent implements ScenarioEventView {
         );
       })
       .map((e) => e.id);
+  }
+
+  /** Whether a move, or one of its groups, has automation tasks. */
+  private hasTasks(moveNumber: number, groupNumber?: number): boolean {
+    return this.eventIdsOf(moveNumber, groupNumber).some(
+      (id) => (this.tasksByEvent.get(id)?.length ?? 0) > 0,
+    );
+  }
+
+  /** Whether a start moves the MSEL's CITE evaluation, as a move's start does. */
+  private get hasCite(): boolean {
+    return !!this.msel.useCite && !!this.msel.citeEvaluationId;
+  }
+
+  /** Whether a start moves the MSEL's Gallery exhibit, as a move's or a group's start does. */
+  private get hasGallery(): boolean {
+    return !!this.msel.useGallery && !!this.msel.galleryExhibitId;
+  }
+
+  /**
+   * A move offers Start when starting it does something: moves CITE or Gallery, or has tasks to run in its group 0,
+   * which a move start starts.
+   */
+  canStartMove(moveNumber: number): boolean {
+    return this.hasCite || this.hasGallery || this.hasTasks(moveNumber, 0);
+  }
+
+  /**
+   * A group after the first offers Start when starting it moves Gallery or it has tasks to run; a group start leaves
+   * CITE alone. Group 0 has none: Start Move starts it.
+   */
+  canStartGroup(row: MselSectionRow): boolean {
+    return (
+      +row.groupNumber !== 0 &&
+      (this.hasGallery || this.hasTasks(row.moveNumber, row.groupNumber))
+    );
   }
 
   groupWaiting(row: MselSectionRow): number {
@@ -637,7 +665,8 @@ export class FacilitatorViewComponent implements ScenarioEventView {
   }
 
   private openAdvance(moveNumber: number, groupNumber: number | undefined) {
-    const eventIds = this.eventIdsOf(moveNumber, groupNumber);
+    // a move start starts its group 0, so it offers that group's tasks; the later groups' wait for their own start
+    const eventIds = this.eventIdsOf(moveNumber, groupNumber ?? 0);
     const tasks = manualTasksOf(eventIds, this.tasksByEvent).map((task) => {
       const index = (this.tasksByEvent.get(task.scenarioEventId) ?? []).indexOf(
         task,
@@ -659,8 +688,8 @@ export class FacilitatorViewComponent implements ScenarioEventView {
         mselId: this.msel.id,
         moveNumber,
         groupNumber,
-        hasCite: !!this.msel.useCite && !!this.msel.citeEvaluationId,
-        hasGallery: !!this.msel.useGallery && !!this.msel.galleryExhibitId,
+        hasCite: this.hasCite,
+        hasGallery: this.hasGallery,
         tasks,
       } satisfies MselAdvanceDialogData,
     });
@@ -756,8 +785,10 @@ export class FacilitatorViewComponent implements ScenarioEventView {
       this.userTheme() === Theme.DARK
         ? this.darkThemeTint
         : this.lightThemeTint;
+    // a tint over the move's background, which the row's background-color keeps
+    const color = `rgba(${meta[1]}, ${meta[2]}, ${meta[3]}, ${tint})`;
     return {
-      'background-color': `rgba(${meta[1]}, ${meta[2]}, ${meta[3]}, ${tint})`,
+      'background-image': `linear-gradient(${color}, ${color})`,
     };
   }
 

@@ -66,8 +66,12 @@ export interface MselAdvanceDialogData {
             </li>
           }
           <li>
-            Make {{ isGroup ? 'this group' : 'this move' }} the MSEL's current
-            one on the Facilitator View
+            @if (isGroup) {
+              Make this group the MSEL's current one on the Facilitator View
+            } @else {
+              Make this move, at its group 0, the MSEL's current one on the
+              Facilitator View
+            }
           </li>
         </ul>
         @if (data.tasks.length > 0) {
@@ -87,7 +91,8 @@ export interface MselAdvanceDialogData {
           </div>
         } @else {
           <p class="advance-note">
-            {{ isGroup ? 'The group' : 'The move' }} has no manual tasks to run.
+            {{ isGroup ? 'The group' : "The move's group 0" }} has no manual
+            tasks to run.
           </p>
         }
         @for (message of messages(); track message) {

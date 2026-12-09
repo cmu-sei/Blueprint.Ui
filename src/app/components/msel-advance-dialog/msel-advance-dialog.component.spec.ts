@@ -116,6 +116,12 @@ describe('MselAdvanceDialogComponent', () => {
     expect(
       screen.getByText(/Set the Gallery exhibit to move 1, inject\s+0/),
     ).toBeInTheDocument();
+    // a move start starts its group 0
+    expect(
+      screen.getByText(
+        /Make this move, at its group 0, the MSEL's current one/,
+      ),
+    ).toBeInTheDocument();
     await user.click(
       screen.getByRole('checkbox', { name: 'Event 4 › 2. Replace index.html' }),
     );
@@ -169,6 +175,9 @@ describe('MselAdvanceDialogComponent', () => {
     expect(screen.queryByText(/CITE evaluation/)).not.toBeInTheDocument();
     expect(
       screen.getByText(/The group has no manual tasks/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/Make this group the MSEL's current one/),
     ).toBeInTheDocument();
     await userEvent
       .setup()

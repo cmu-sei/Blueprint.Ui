@@ -3,7 +3,7 @@
 
 import { DatePipe } from '@angular/common';
 import { Component, inject, input, output, signal } from '@angular/core';
-import { MatButton, MatIconButton } from '@angular/material/button';
+import { MatButton } from '@angular/material/button';
 import { MatIcon } from '@angular/material/icon';
 import { MatTooltip } from '@angular/material/tooltip';
 import { take } from 'rxjs/operators';
@@ -30,7 +30,6 @@ import { AutomationStatusChipComponent } from '../automation-status-chip/automat
     DatePipe,
     MatButton,
     MatIcon,
-    MatIconButton,
     MatTooltip,
   ],
   templateUrl: './facilitator-automation-panel.component.html',

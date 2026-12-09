@@ -46,51 +46,56 @@ Released under a MIT (SEI)-style license. See LICENSE.md in the project root for
             </td>
           }
           <td class="panel-actions">
-            @if (canCancel(latestRun)) {
+            <div class="panel-action-buttons">
+              @if (canCancel(latestRun)) {
+                <button
+                  matButton="outlined"
+                  type="button"
+                  (click)="cancel(task, latestRun)"
+                  [attr.aria-label]="'Cancel ' + task.name"
+                >
+                  Cancel
+                </button>
+              } @else if (canAct() && latestRun && !isRunning(latestRun)) {
+                <button
+                  matButton="outlined"
+                  type="button"
+                  (click)="rerun(task, latestRun)"
+                  [disabled]="!!cannotRerun(task, latestRun)"
+                  disabledInteractive
+                  [matTooltip]="cannotRerun(task, latestRun)"
+                  [attr.aria-label]="'Rerun ' + task.name"
+                >
+                  <mat-icon fontIcon="mdi-refresh" aria-hidden="true" />
+                  Rerun
+                </button>
+              } @else if (canAct() && !latestRun) {
+                <button
+                  matButton="outlined"
+                  type="button"
+                  (click)="run(task)"
+                  [disabled]="!!cannotRun(task)"
+                  disabledInteractive
+                  [matTooltip]="cannotRun(task)"
+                  [attr.aria-label]="'Run ' + task.name"
+                >
+                  <mat-icon fontIcon="mdi-play" aria-hidden="true" />
+                  Run
+                </button>
+              }
               <button
-                matButton
+                matButton="outlined"
                 type="button"
-                (click)="cancel(task, latestRun)"
-                [attr.aria-label]="'Cancel ' + task.name"
+                (click)="history.emit(task)"
+                [attr.aria-label]="'History of ' + task.name"
               >
-                Cancel
+                <mat-icon
+                  fontIcon="mdi-format-list-bulleted"
+                  aria-hidden="true"
+                />
+                History
               </button>
-            } @else if (canAct() && latestRun && !isRunning(latestRun)) {
-              <button
-                matButton
-                type="button"
-                (click)="rerun(task, latestRun)"
-                [disabled]="!!cannotRerun(task, latestRun)"
-                disabledInteractive
-                [matTooltip]="cannotRerun(task, latestRun)"
-                [attr.aria-label]="'Rerun ' + task.name"
-              >
-                <mat-icon fontIcon="mdi-refresh" aria-hidden="true" />
-                Rerun
-              </button>
-            } @else if (canAct() && !latestRun) {
-              <button
-                matButton
-                type="button"
-                (click)="run(task)"
-                [disabled]="!!cannotRun(task)"
-                disabledInteractive
-                [matTooltip]="cannotRun(task)"
-                [attr.aria-label]="'Run ' + task.name"
-              >
-                <mat-icon fontIcon="mdi-play" aria-hidden="true" />
-                Run
-              </button>
-            }
-            <button
-              matIconButton
-              type="button"
-              (click)="history.emit(task)"
-              [attr.aria-label]="'History of ' + task.name"
-              matTooltip="History"
-            >
-              <mat-icon fontIcon="mdi-format-list-bulleted" />
-            </button>
+            </div>
           </td>
         </tr>
       }

@@ -217,6 +217,7 @@ async function renderView(
     msel?: Partial<Msel>;
     fields?: DataField[];
     tasks?: AutomationTask[];
+    events?: ScenarioEvent[];
     /** The MSEL becomes active only after the view renders, as the page's loadById answers after its tasks. */
     mselLater?: boolean;
     /** The answer to the view's first read of the execution; later reads answer at once. */
@@ -228,6 +229,7 @@ async function renderView(
     msel = {},
     fields = [TITLE],
     tasks = TASKS,
+    events = EVENTS,
     mselLater = false,
     firstExecution,
   } = options;
@@ -261,7 +263,7 @@ async function renderView(
         },
       },
       seeded(MoveStore, MOVES),
-      seeded(ScenarioEventStore, EVENTS),
+      seeded(ScenarioEventStore, events),
       seeded(DataFieldStore, fields),
       seeded(DataValueStore, [
         {
@@ -357,6 +359,113 @@ describe('FacilitatorViewComponent', () => {
   });
 
   /**
+   * Verifies: a move or group offers Start only when starting it does something: moves CITE (moves only) or Gallery,
+   * or runs tasks. Tasks count whether or not the list shows their events.
+   * Interacts with: canStartMove, canStartGroup, msel.useCite/useGallery.
+   * Data: move 0 has no events; move 1 group 0 has Phishing wave's task, and group 1 only Quiet hour, with none.
+   */
+  describe('offers Start only when there is something to do', () => {
+    const startButtons = () =>
+      screen
+        .queryAllByRole('button', { name: /^Start (Move|Group) \d+$/ })
+        .map((b) => b.textContent?.trim());
+
+    it('without CITE or Gallery, only for the moves and groups with tasks', async () => {
+      await renderView({ msel: { useGallery: false } });
+      await expandAll();
+      // the toggle off shows Quiet hour's group, which still has no tasks
+      await userEvent
+        .setup()
+        .click(screen.getByRole('switch', { name: 'Only events with tasks' }));
+      await expandAll();
+
+      expect(screen.getByText('Quiet hour')).toBeInTheDocument();
+      expect(startButtons()).toEqual(['Start Move 1', 'Start Move 2']);
+    });
+
+    it('with Gallery, for every move and group', async () => {
+      await renderView({ msel: { useGallery: true } });
+      await userEvent
+        .setup()
+        .click(screen.getByRole('switch', { name: 'Only events with tasks' }));
+      await expandAll();
+
+      // group 0 never has its own: Start Move starts it
+      expect(startButtons()).toEqual([
+        'Start Move 0',
+        'Start Move 1',
+        'Start Group 1',
+        'Start Move 2',
+      ]);
+    });
+
+    it('with CITE only, for every move and for the groups with tasks', async () => {
+      await renderView({
+        msel: { useGallery: false, useCite: true, citeEvaluationId: 'ev-1' },
+      });
+      await userEvent
+        .setup()
+        .click(screen.getByRole('switch', { name: 'Only events with tasks' }));
+      await expandAll();
+
+      expect(startButtons()).toEqual([
+        'Start Move 0',
+        'Start Move 1',
+        'Start Move 2',
+      ]);
+    });
+  });
+
+  /**
+   * Verifies: the view opens with every move collapsed, so only the move headers and their Start buttons show.
+   * Interacts with: MselSectionExpansion, Expand All.
+   * Data: moves 0, 1 and 2, with events in moves 1 and 2.
+   */
+  it('opens with every move collapsed', async () => {
+    await renderView();
+
+    for (const move of ['Move 0', 'Move 1', 'Move 2']) {
+      expect(screen.getByRole('button', { name: move })).toHaveAttribute(
+        'aria-expanded',
+        'false',
+      );
+    }
+    expect(screen.getByRole('button', { name: 'Start Move 1' })).toBeVisible();
+    expect(screen.queryByRole('button', { name: /^Start Group/ })).toBeNull();
+    expect(screen.queryByText('Phishing wave')).not.toBeInTheDocument();
+    expect(screen.queryByText('Portal defaced')).not.toBeInTheDocument();
+
+    await expandAll();
+    expect(screen.getByText('Phishing wave')).toBeInTheDocument();
+  });
+
+  /**
+   * Verifies: every other move, with its groups and events, has the other background, and an event's highlight is a tint over it.
+   * Interacts with: the move-band-odd class and getRowStyle.
+   * Data: moves 0, 1 and 2; Phishing wave (move 1) highlighted red, Portal defaced (move 2) not.
+   */
+  it('alternates the backgrounds of the moves and keeps event highlights', async () => {
+    await renderView({
+      events: EVENTS.map((e) =>
+        e.id === 'se-1' ? { ...e, rowMetadata: '0,255,0,0' } : e,
+      ),
+    });
+    await expandAll();
+
+    const row = (text: string) => screen.getByText(text).closest('tr');
+    expect(row('Move 0')).not.toHaveClass('move-band-odd');
+    expect(row('Move 1')).toHaveClass('move-band-odd');
+    expect(row('Move 2')).not.toHaveClass('move-band-odd');
+    const phishing = row('Phishing wave') as HTMLElement;
+    expect(phishing).toHaveClass('move-band-odd');
+    expect(phishing.style.backgroundImage).toContain('rgba(255, 0, 0, 0.4)');
+    expect(phishing.style.backgroundColor).toBe('');
+    const defaced = row('Portal defaced') as HTMLElement;
+    expect(defaced).not.toHaveClass('move-band-odd');
+    expect(defaced.style.backgroundImage).toBe('');
+  });
+
+  /**
    * Verifies: the columns are the ones the MSEL's Facilitator View flags and the Facilitate data fields choose, with the event's automation status.
    * Interacts with: msel.show*OnFacilitatorView, DataField.onFacilitatorView.
    * Data: Move, Group and Time on, Integration Target off; Title marked Facilitate.
@@ -425,6 +534,48 @@ describe('FacilitatorViewComponent', () => {
     expect(config.data.tasks.map((t) => t.label)).toEqual([
       'Event 3 › 1. Notify Blue',
       'Event 3 › 2. Deface',
+    ]);
+  });
+
+  /**
+   * Verifies: Start Move starts the move's group 0, so it offers only that group's manual tasks; a later group's wait
+   * for its own Start Group.
+   * Interacts with: openAdvance, the advance dialog data.
+   * Data: move 1's group 0 (Phishing wave) gains the manual task Brief, and its group 1 (Quiet hour) Collect logs.
+   */
+  it("offers only group 0's manual tasks when starting a move", async () => {
+    const manual = (id: string, scenarioEventId: string, name: string) => ({
+      id,
+      mselId: 'msel-1',
+      scenarioEventId,
+      displayOrder: 1,
+      name,
+      enabled: true,
+      triggerCondition: AutomationTrigger.Manual,
+    });
+    const { open } = await renderView({
+      tasks: [
+        ...TASKS,
+        manual('t-4', 'se-1', 'Brief'),
+        manual('t-5', 'se-2', 'Collect logs'),
+      ],
+    });
+    const user = userEvent.setup();
+    const offered = (call: number) =>
+      (open.mock.calls[call] as [unknown, { data: MselAdvanceDialogData }])[1]
+        .data;
+
+    await user.click(screen.getByRole('button', { name: 'Start Move 1' }));
+    expect(offered(0).groupNumber).toBeUndefined();
+    expect(offered(0).tasks.map((t) => t.label)).toEqual([
+      'Event 1 › 2. Brief',
+    ]);
+
+    await expandAll();
+    await user.click(screen.getByRole('button', { name: 'Start Group 1' }));
+    expect(offered(1).groupNumber).toBe(1);
+    expect(offered(1).tasks.map((t) => t.label)).toEqual([
+      'Event 2 › 1. Collect logs',
     ]);
   });
 
