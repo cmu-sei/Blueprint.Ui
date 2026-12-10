@@ -11,14 +11,11 @@
 .container {
   flex: 1;
   height: 100%;
-  background-color: var(--mat-sys-background);
-  color: var(--mat-sys-on-background);
-}
-
-.content {
   display: flex;
   flex-direction: column;
   overflow: auto;
+  background-color: var(--mat-sys-background);
+  color: var(--mat-sys-on-background);
 }
 
 .facilitator-summary,
@@ -32,6 +29,18 @@
 
 .facilitator-summary {
   border-bottom: 1px solid var(--mat-sys-outline-variant);
+}
+
+.summary-buttons {
+  display: flex;
+}
+
+.summary-status {
+  flex: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
 }
 
 .summary-now {
@@ -84,8 +93,9 @@ td {
   vertical-align: middle;
 }
 
-.expand-col {
-  width: 48px;
+// an event's automation summary, which the status chip inherits
+.automation-col {
+  font-weight: 700;
 }
 
 .row-num-col {
@@ -93,48 +103,61 @@ td {
   text-align: right;
 }
 
-// Every other move, with its groups and events, has the other background, so a move reads as one block.
-// An event's highlight is a tint over its move's background (getRowStyle).
-// In light mode the lighter one is a light grey rather than white, where a button's hover barely shows.
+// The event rows' background; an event's highlight is a tint over it (getRowStyle). In light mode it is a light grey
+// rather than white.
 tbody tr {
   background-color: var(--mat-sys-surface-container-low);
   color: var(--mat-sys-on-surface);
-}
-
-tbody tr.move-band-odd {
-  background-color: var(--mat-sys-surface-dim);
 }
 
 :host-context(.darkMode) tbody tr {
   background-color: var(--mat-sys-surface-container-lowest);
 }
 
-:host-context(.darkMode) tbody tr.move-band-odd {
-  background-color: var(--mat-sys-surface-container-highest);
-}
-
 // The lines get thinner and the rows step in at each level: move, group, event.
+// the Exercise View's move separator (msel-view's .move-start-row)
 .move-header-row td {
   padding: 8px;
-  border-top: 4px solid var(--mat-sys-primary);
+  background: var(--mat-sys-secondary-container, #e0e0e0);
+  color: var(--mat-sys-on-secondary-container, inherit);
+  font-weight: 600;
+  border-top: 2px solid var(--mat-sys-outline, #888);
 }
 
 .group-header-row td {
-  border-top: 2px solid var(--mat-sys-outline);
-  // the same right edge as the move headers' Start buttons
+  // the Exercise View's move row colour, as the move rows have
+  background: var(--mat-sys-secondary-container, #e0e0e0);
+  color: var(--mat-sys-on-secondary-container, inherit);
+  // no separator at the top of a group: hidden also drops the line under the row above, which collapsed borders share
+  border-top: hidden;
   padding-right: 8px;
-
-  &.expand-col {
-    padding-left: 8px;
-  }
 
   .section-header-content {
     padding-left: 16px;
   }
 }
 
-.event-row > td.expand-col {
-  padding-left: 12px;
+// A row that opens is clicked to open it, and its colour changes under the pointer: the theme's hover state layer
+// over each cell, so it shows over the highlight.
+.event-row.expandable {
+  cursor: pointer;
+
+  &:hover > td {
+    background-image: linear-gradient(
+      color-mix(
+        in srgb,
+        var(--mat-sys-on-surface)
+          calc(var(--mat-sys-hover-state-layer-opacity, 0.08) * 100%),
+        transparent
+      ),
+      color-mix(
+        in srgb,
+        var(--mat-sys-on-surface)
+          calc(var(--mat-sys-hover-state-layer-opacity, 0.08) * 100%),
+        transparent
+      )
+    );
+  }
 }
 
 .section-header-content {
@@ -152,21 +175,17 @@ tbody tr.move-band-odd {
   font-style: italic;
 }
 
-.section-action {
-  margin-left: auto;
-}
-
+// an event's tasks have the move and group rows' colour (the panel has no background of its own)
 .detail-row > td {
   padding: 0 0 0 48px;
+  // no separator between an event and its tasks: hidden also drops the event row's bottom line, which they share
+  border-top: hidden;
+  background: var(--mat-sys-secondary-container, #e0e0e0);
+  color: var(--mat-sys-on-secondary-container, inherit);
 }
 
-.detail-note {
-  padding: 8px 16px;
-}
-
-.history-drawer {
-  border-left: 1px solid var(--mat-sys-outline-variant);
-  // as wide as the history needs, not Material's fixed sidenav width, up to most of the window
-  width: auto;
-  max-width: 90vw;
+// The rows that open take the keyboard focus (Enter or Space opens them), so they show it.
+.event-row.expandable:focus-visible {
+  outline: 2px solid var(--mat-sys-primary);
+  outline-offset: -2px;
 }

@@ -2,12 +2,16 @@
 // Released under a MIT (SEI)-style license. See LICENSE.md in the project root for license information.
 
 import { DatePipe } from '@angular/common';
-import { Component, inject, input, output, signal } from '@angular/core';
+import { Component, inject, input, signal } from '@angular/core';
 import { MatButton } from '@angular/material/button';
 import { MatIcon } from '@angular/material/icon';
 import { MatTooltip } from '@angular/material/tooltip';
 import { take } from 'rxjs/operators';
-import { AutomationRun, AutomationTask } from 'src/app/generated/blueprint.api';
+import {
+  AutomationRun,
+  AutomationRunSource,
+  AutomationTask,
+} from 'src/app/generated/blueprint.api';
 import { AutomationRunDataService } from 'src/app/data/automation-run/automation-run-data.service';
 import { isFinal, triggerSummary } from 'src/app/utilities/automation-tasks';
 import {
@@ -19,9 +23,18 @@ import {
 } from 'src/app/utilities/facilitation';
 import { AutomationStatusChipComponent } from '../automation-status-chip/automation-status-chip.component';
 
+const SOURCES: Record<AutomationRunSource, string> = {
+  Manual: 'Run by hand',
+  Schedule: 'At its event time',
+  Chain: 'Triggered by another task',
+  Rerun: 'Run again',
+  GroupStart: 'Started with its group',
+  Participant: 'Run by a participant',
+};
+
 /**
- * A scenario event's automation tasks on the Facilitator View: how each was triggered, how its newest run in this
- * deployment went, and the actions a facilitator has on it.
+ * A scenario event's automation tasks on the Facilitator View: how each is triggered, and every run of it in this
+ * deployment, newest first, with who or what started it, how it went, and the actions a facilitator has on it.
  */
 @Component({
   selector: 'app-facilitator-automation-panel',
@@ -45,7 +58,8 @@ export class FacilitatorAutomationPanelComponent {
   readonly taskNames = input<Map<string, string>>(new Map());
   /** Each task's points, by id. */
   readonly scores = input<Map<string, TaskScore>>(new Map());
-  readonly history = output<AutomationTask>();
+  /** Names of the users who started runs, by id. */
+  readonly userNames = input<Map<string, string>>(new Map());
 
   /** Whether any of the event's tasks offers points, so the panel has a Score column. */
   hasScores(): boolean {
@@ -60,8 +74,19 @@ export class FacilitatorAutomationPanelComponent {
 
   readonly errorMessage = signal('');
 
-  latest(task: AutomationTask): AutomationRun | undefined {
-    return this.runs().latest(task.id);
+  /** The task's runs in this deployment, newest first. */
+  runsOf(task: AutomationTask): AutomationRun[] {
+    return this.runs().byTask.get(task.id) ?? [];
+  }
+
+  source(run: AutomationRun): string {
+    return SOURCES[run.source] ?? run.source;
+  }
+
+  who(run: AutomationRun): string {
+    return run.requestedBy
+      ? (this.userNames().get(run.requestedBy) ?? 'A user')
+      : 'Blueprint';
   }
 
   trigger(task: AutomationTask): string {

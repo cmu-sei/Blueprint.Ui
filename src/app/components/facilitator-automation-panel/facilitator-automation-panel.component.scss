@@ -4,8 +4,7 @@
 .panel {
   // no right padding, so the actions end where the move and group headers' Start buttons do
   padding: 8px 0 12px 16px;
-  // no background of its own: it shows the background of the move it is in
-  border-top: 1px solid var(--mat-sys-outline-variant);
+  // no background of its own: it shows the row it is in, which has the move and group rows' colour
 }
 
 .panel-table {

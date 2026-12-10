@@ -85,3 +85,15 @@ td {
   padding: 6px 12px;
   border-top: 2px solid var(--mat-sys-outline, #888);
 }
+
+// "Completed", or "Current · started 10:45", as the Facilitator View's move rows say it
+.move-status {
+  margin-left: 12px;
+  font-style: italic;
+}
+
+// the Facilitator View's status line, without its buttons
+.exercise-progress {
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--mat-sys-outline-variant);
+}

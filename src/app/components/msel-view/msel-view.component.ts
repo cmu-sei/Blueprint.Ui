@@ -22,6 +22,7 @@ import {
   DataValue,
   Move,
   Msel,
+  MselItemStatus,
   MselCompetency,
   Organization,
   ScenarioEvent,
@@ -64,12 +65,15 @@ import { AngularEditorModule } from '@kolkov/angular-editor';
 import { MatCheckbox } from '@angular/material/checkbox';
 import { MatTooltip } from '@angular/material/tooltip';
 import { IsDateTimeValuePipe } from 'src/app/utilities/date-time-value';
+import { currentStatus, moveState } from 'src/app/utilities/facilitation';
+import { MselProgressComponent } from '../shared/msel-progress/msel-progress.component';
 
 @Component({
   selector: 'app-msel-view',
   templateUrl: './msel-view.component.html',
   styleUrls: ['./msel-view.component.scss'],
   imports: [
+    MselProgressComponent,
     MatSort,
     MatFormField,
     MatInput,
@@ -622,6 +626,26 @@ export class MselViewComponent implements OnDestroy, ScenarioEventView {
     const move = this.moveList.find((m) => +m.moveNumber === +moveNum);
     const desc = move?.description?.trim();
     return desc ? `Start Move ${moveNum} — ${desc}` : `Start Move ${moveNum}`;
+  }
+
+  /** "Completed", "Current · started 10:45", or nothing for a move to come or a MSEL that is not deployed. */
+  getMoveStatus(rowIndex: number): string {
+    if (this.msel.status !== MselItemStatus.Deployed) return '';
+    const moveNum =
+      this.moveAndGroupNumbers[this.sortedScenarioEvents[rowIndex].id]?.[0];
+    const current = this.msel.currentMoveNumber;
+    switch (
+      moveState(+moveNum, {
+        currentMoveNumber: current == null ? current : +current,
+      })
+    ) {
+      case 'completed':
+        return 'Completed';
+      case 'current':
+        return currentStatus(this.msel.currentGroupStartedAt);
+      default:
+        return '';
+    }
   }
 
   ngOnDestroy() {

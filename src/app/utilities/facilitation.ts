@@ -173,6 +173,22 @@ export function isCurrentGroup(
   );
 }
 
+/**
+ * Where a group is in the deployed exercise: completed when it comes before the current group (in an earlier move, or
+ * earlier in the current move), current, or upcoming. A move started without a group is at its group 0.
+ */
+export function groupState(
+  moveNumber: number,
+  groupNumber: number,
+  execution: MselExecution | undefined,
+): MoveState {
+  const move = moveState(moveNumber, execution);
+  if (move !== 'current') return move;
+  const current = execution.currentGroupNumber ?? 0;
+  if (groupNumber < current) return 'completed';
+  return groupNumber === current ? 'current' : 'upcoming';
+}
+
 /** The next move to start: the first after the current one, or the first when none has started. */
 export function nextMove(
   moves: Move[],
@@ -305,5 +321,39 @@ export function scoreTasks(
       0,
     ),
     tasks: scores,
+  };
+}
+
+/** " · started 10:45", or nothing before the start time is known. */
+export function startedText(
+  startedAt: Date | string | null | undefined,
+): string {
+  return startedAt
+    ? ` · started ${new Date(startedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
+    : '';
+}
+
+/** "Current · started 10:45", or "Current" before the start time is known. */
+export function currentStatus(
+  startedAt: Date | string | null | undefined,
+): string {
+  return `Current${startedText(startedAt)}`;
+}
+
+/** "Move 2 at +00:30:00" and "in 23 min": the next move to start and when it is scheduled to. */
+export function nextMoveStatus(
+  moves: Move[],
+  execution: MselExecution | undefined,
+  startTime: Date | string | undefined,
+  now: Date,
+): { label: string; detail: string } | undefined {
+  const move = nextMove(moves, execution);
+  if (!move) return undefined;
+  const at = new Date(
+    new Date(startTime).valueOf() + (move.deltaSeconds ?? 0) * 1000,
+  );
+  return {
+    label: `Move ${move.moveNumber} at ${formatOffset(move.deltaSeconds ?? 0)}`,
+    detail: relativeTime(at, now),
   };
 }

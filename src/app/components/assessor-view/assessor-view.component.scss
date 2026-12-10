@@ -56,12 +56,6 @@ td {
   min-width: 90px;
 }
 
-.expand-col {
-  width: 130px;
-  min-width: 130px;
-  max-width: 130px;
-}
-
 .row-num-col {
   text-align: right;
 }
@@ -79,6 +73,18 @@ td {
 .row-start-buttons {
   display: flex;
   flex-shrink: 0;
+}
+
+.assessor-toolbar {
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  // the line under the Exercise and Facilitator Views' status rows
+  border-bottom: 1px solid var(--mat-sys-outline-variant);
+}
+
+.assessor-progress {
+  margin-left: 12px;
 }
 
 .header-button {
@@ -126,24 +132,21 @@ td {
   line-height: 48px;
 }
 
-// Move rows carry the strongest background, a left accent bar and the largest
-// label; group rows sit between them and the event rows.
+// Move and group rows have the Exercise View's move row colour (msel-view's .move-start-row); move rows have the
+// largest label, and group rows sit between them and the event rows.
 .move-header-row {
   td {
     padding: 10px 8px;
-    background-color: var(--mat-sys-primary-container);
-    color: var(--mat-sys-on-primary-container);
+    background-color: var(--mat-sys-secondary-container, #e0e0e0);
+    color: var(--mat-sys-on-secondary-container, inherit);
     border-top: 2px solid var(--mat-sys-primary);
-  }
-  td:first-child {
-    box-shadow: inset 6px 0 0 var(--mat-sys-primary);
   }
   border-bottom: 2px solid var(--mat-sys-outline);
 
   .section-header-content,
   .section-label,
   .section-description {
-    color: var(--mat-sys-on-primary-container);
+    color: var(--mat-sys-on-secondary-container, inherit);
   }
 
   .section-header-content {
@@ -162,9 +165,46 @@ td {
 .group-header-row {
   td {
     padding: 4px 8px;
-    background-color: var(--mat-sys-surface-container);
+    background-color: var(--mat-sys-secondary-container, #e0e0e0);
+    color: var(--mat-sys-on-secondary-container, inherit);
+    // no separator at the top of a group: hidden also drops the line under the row above, which collapsed borders
+    // share
+    border-top: hidden;
   }
   border-bottom: 1px solid var(--mat-sys-outline-variant);
+
+  .section-header-content,
+  .section-label,
+  .section-description {
+    color: var(--mat-sys-on-secondary-container, inherit);
+  }
+
+  // the group text starts where the Facilitator View's does
+  .section-header-content {
+    padding-left: 14px;
+  }
+}
+
+// Move, group and event rows open and close when clicked (each has a pointer cursor), and their colour changes under
+// the pointer: the theme's hover state layer over each cell, as on the Facilitator View, so it shows over the
+// highlight.
+.move-header-row:hover > td,
+.group-header-row:hover > td,
+.event-row:hover > td {
+  background-image: linear-gradient(
+    color-mix(
+      in srgb,
+      var(--mat-sys-on-surface)
+        calc(var(--mat-sys-hover-state-layer-opacity, 0.08) * 100%),
+      transparent
+    ),
+    color-mix(
+      in srgb,
+      var(--mat-sys-on-surface)
+        calc(var(--mat-sys-hover-state-layer-opacity, 0.08) * 100%),
+      transparent
+    )
+  );
 }
 
 .section-header-content {
@@ -189,6 +229,11 @@ td {
   td {
     padding: 0 !important;
   }
+}
+
+// no separator between a move and its expansion: hidden also drops the move row's bottom line, which they share
+.move-detail-row > td {
+  border-top: hidden;
 }
 
 .event-detail {
@@ -951,4 +996,12 @@ td {
   .no-print {
     display: none;
   }
+}
+
+// The rows that open take the keyboard focus (Enter or Space opens them), so they show it.
+.move-header-row:focus-visible,
+.group-header-row:focus-visible,
+.event-row:focus-visible {
+  outline: 2px solid var(--mat-sys-primary);
+  outline-offset: -2px;
 }

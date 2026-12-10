@@ -35,6 +35,65 @@ project root for license information or contact permission@sei.cmu.edu for full 
         }
       </div>
     } @else {
+      <!-- the table's tools, above it -->
+      <div class="row-start-buttons assessor-toolbar">
+        @if (!showSearch) {
+          <button
+            mat-icon-button
+            (click)="setSearch(true)"
+            class="header-button"
+            title="Search Events"
+          >
+            <mat-icon class="mdi-24px" fontIcon="mdi-filter-outline" />
+          </button>
+        }
+        @if (showSearch) {
+          <button
+            mat-icon-button
+            (click)="setSearch(false)"
+            class="header-button"
+            title="Clear Search"
+          >
+            <mat-icon class="mdi-24px" fontIcon="mdi-filter-off-outline" />
+          </button>
+        }
+        <button
+          mat-icon-button
+          (click)="expandAll()"
+          class="header-button"
+          title="Expand All (Ctrl+Shift+E)"
+          [disabled]="isFullyExpanded"
+        >
+          <mat-icon class="mdi-24px" fontIcon="mdi-arrow-expand-vertical" />
+        </button>
+        <button
+          mat-icon-button
+          (click)="collapseAll()"
+          class="header-button"
+          title="Collapse All (Ctrl+Shift+C)"
+          [disabled]="isFullyCollapsed"
+        >
+          <mat-icon class="mdi-24px" fontIcon="mdi-arrow-collapse-vertical" />
+        </button>
+        <button
+          mat-icon-button
+          (click)="printReport()"
+          class="header-button no-print"
+          title="Print Assessment Report"
+          aria-label="Print Assessment Report"
+          [disabled]="printPending || !reportDataReady()"
+        >
+          <mat-icon class="mdi-24px" fontIcon="mdi-printer" />
+        </button>
+        <!-- where the deployed exercise is, as the Facilitator View starts it -->
+        @if (msel.status === 'Deployed') {
+          <app-msel-progress
+            class="assessor-progress"
+            [msel]="msel"
+            [moves]="moveList"
+          />
+        }
+      </div>
       <div class="tableFixHead">
         <table>
           <thead matSort (matSortChange)="sortChanged($event)">
@@ -43,7 +102,7 @@ project root for license information or contact permission@sei.cmu.edu for full 
                 <th
                   [attr.colspan]="
                     assessorDataFields.length +
-                    2 +
+                    1 +
                     (msel.showMoveOnAssessorView ? 1 : 0) +
                     (msel.showGroupOnAssessorView ? 1 : 0) +
                     (msel.showTimeOnAssessorView ? 1 : 0) +
@@ -113,70 +172,6 @@ project root for license information or contact permission@sei.cmu.edu for full 
             }
             <tr>
               <!-- expand button header -->
-              <th class="background expand-col">
-                <div class="row-start-buttons">
-                  @if (!showSearch) {
-                    <button
-                      mat-icon-button
-                      (click)="setSearch(true)"
-                      class="header-button"
-                      title="Search Events"
-                    >
-                      <mat-icon
-                        class="mdi-24px"
-                        fontIcon="mdi-filter-outline"
-                      />
-                    </button>
-                  }
-                  @if (showSearch) {
-                    <button
-                      mat-icon-button
-                      (click)="setSearch(false)"
-                      class="header-button"
-                      title="Clear Search"
-                    >
-                      <mat-icon
-                        class="mdi-24px"
-                        fontIcon="mdi-filter-off-outline"
-                      />
-                    </button>
-                  }
-                  <button
-                    mat-icon-button
-                    (click)="expandAll()"
-                    class="header-button"
-                    title="Expand All (Ctrl+Shift+E)"
-                    [disabled]="isFullyExpanded"
-                  >
-                    <mat-icon
-                      class="mdi-24px"
-                      fontIcon="mdi-arrow-expand-vertical"
-                    />
-                  </button>
-                  <button
-                    mat-icon-button
-                    (click)="collapseAll()"
-                    class="header-button"
-                    title="Collapse All (Ctrl+Shift+C)"
-                    [disabled]="isFullyCollapsed"
-                  >
-                    <mat-icon
-                      class="mdi-24px"
-                      fontIcon="mdi-arrow-collapse-vertical"
-                    />
-                  </button>
-                  <button
-                    mat-icon-button
-                    (click)="printReport()"
-                    class="header-button no-print"
-                    title="Print Assessment Report"
-                    aria-label="Print Assessment Report"
-                    [disabled]="printPending || !reportDataReady()"
-                  >
-                    <mat-icon class="mdi-24px" fontIcon="mdi-printer" />
-                  </button>
-                </div>
-              </th>
               <!-- row number header -->
               <th class="background row-num-col"></th>
               <!-- Move header -->
@@ -257,25 +252,14 @@ project root for license information or contact permission@sei.cmu.edu for full 
                 <tr
                   class="move-header-row"
                   (click)="toggleMoveExpand(row.moveNumber)"
+                  tabindex="0"
+                  [attr.aria-expanded]="expandedMoveNumbers.has(row.moveNumber)"
+                  (keydown.enter)="toggleMoveExpand(row.moveNumber)"
+                  (keydown.space)="
+                    toggleMoveExpand(row.moveNumber); $event.preventDefault()
+                  "
                   style="cursor: pointer"
-                  title="Click to expand/collapse move"
                 >
-                  <td class="expand-col">
-                    <mat-icon
-                      class="mdi-24px"
-                      [fontIcon]="
-                        expandedMoveNumbers.has(row.moveNumber)
-                          ? 'mdi-chevron-down'
-                          : 'mdi-chevron-right'
-                      "
-                      style="
-                        display: flex;
-                        align-items: center;
-                        justify-content: center;
-                        opacity: 0.6;
-                      "
-                    />
-                  </td>
                   <td
                     [attr.colspan]="
                       assessorDataFields.length +
@@ -301,11 +285,11 @@ project root for license information or contact permission@sei.cmu.edu for full 
                   </td>
                 </tr>
                 @if (expandedMoveNumbers.has(row.moveNumber)) {
-                  <tr class="detail-row">
+                  <tr class="detail-row move-detail-row">
                     <td
                       [attr.colspan]="
                         assessorDataFields.length +
-                        2 +
+                        1 +
                         (msel.showMoveOnAssessorView ? 1 : 0) +
                         (msel.showGroupOnAssessorView ? 1 : 0) +
                         (msel.showTimeOnAssessorView ? 1 : 0) +
@@ -331,25 +315,14 @@ project root for license information or contact permission@sei.cmu.edu for full 
                 <tr
                   class="group-header-row"
                   (click)="toggleGroupExpand(row.groupKey)"
+                  tabindex="0"
+                  [attr.aria-expanded]="expandedGroupKeys.has(row.groupKey)"
+                  (keydown.enter)="toggleGroupExpand(row.groupKey)"
+                  (keydown.space)="
+                    toggleGroupExpand(row.groupKey); $event.preventDefault()
+                  "
                   style="cursor: pointer"
-                  title="Click to expand/collapse group"
                 >
-                  <td class="expand-col">
-                    <mat-icon
-                      class="mdi-24px"
-                      [fontIcon]="
-                        expandedGroupKeys.has(row.groupKey)
-                          ? 'mdi-chevron-down'
-                          : 'mdi-chevron-right'
-                      "
-                      style="
-                        display: flex;
-                        align-items: center;
-                        justify-content: center;
-                        opacity: 0.6;
-                      "
-                    />
-                  </td>
                   <td
                     [attr.colspan]="
                       assessorDataFields.length +
@@ -361,7 +334,10 @@ project root for license information or contact permission@sei.cmu.edu for full 
                     "
                   >
                     <div class="section-header-content">
-                      <mat-icon fontIcon="mdi-group" class="mdi-18px" />
+                      <mat-icon
+                        fontIcon="mdi-folder-table-outline"
+                        class="mdi-18px"
+                      />
                       <span class="section-label"
                         >Group {{ row.groupNumber }}</span
                       >
@@ -373,7 +349,7 @@ project root for license information or contact permission@sei.cmu.edu for full 
                     <td
                       [attr.colspan]="
                         assessorDataFields.length +
-                        2 +
+                        1 +
                         (msel.showMoveOnAssessorView ? 1 : 0) +
                         (msel.showGroupOnAssessorView ? 1 : 0) +
                         (msel.showTimeOnAssessorView ? 1 : 0) +
@@ -397,28 +373,18 @@ project root for license information or contact permission@sei.cmu.edu for full 
               <!-- Event row -->
               @if (row.type === 'event') {
                 <tr
+                  class="event-row"
                   [style]="getRowStyle(row.event)"
                   (click)="toggleEvent(row.event.id)"
+                  tabindex="0"
+                  [attr.aria-expanded]="expandedEventIds.has(row.event.id)"
+                  (keydown.enter)="toggleEvent(row.event.id)"
+                  (keydown.space)="
+                    toggleEvent(row.event.id); $event.preventDefault()
+                  "
                   style="cursor: pointer"
-                  title="Click to expand/collapse"
                 >
                   <!-- expand indicator -->
-                  <td class="expand-col">
-                    <mat-icon
-                      class="mdi-24px"
-                      [fontIcon]="
-                        expandedEventIds.has(row.event.id)
-                          ? 'mdi-chevron-down'
-                          : 'mdi-chevron-right'
-                      "
-                      style="
-                        display: flex;
-                        align-items: center;
-                        justify-content: center;
-                        opacity: 0.6;
-                      "
-                    />
-                  </td>
                   <!-- row number -->
                   <td class="row-num-col">
                     <span class="row-index center-self">{{
@@ -504,7 +470,7 @@ project root for license information or contact permission@sei.cmu.edu for full 
                     <td
                       [attr.colspan]="
                         assessorDataFields.length +
-                        2 +
+                        1 +
                         (msel.showMoveOnAssessorView ? 1 : 0) +
                         (msel.showGroupOnAssessorView ? 1 : 0) +
                         (msel.showTimeOnAssessorView ? 1 : 0) +

@@ -99,6 +99,7 @@ import {
 import { MatTooltip } from '@angular/material/tooltip';
 import { CdkTextareaAutosize } from '@angular/cdk/text-field';
 import { DurationViewComponent } from '../shared/duration-view/duration-view.component';
+import { MselProgressComponent } from '../shared/msel-progress/msel-progress.component';
 import { DataValueComponent } from '../data-value/data-value.component';
 import { CardEditDialogComponent } from '../card-edit-dialog/card-edit-dialog.component';
 import { TeamResponsesComponent } from '../team-responses/team-responses.component';
@@ -306,6 +307,7 @@ export function currentSession(statements: XApiStatement[]): XApiStatement[] {
   styleUrls: ['./assessor-view.component.scss'],
   imports: [
     MatIcon,
+    MselProgressComponent,
     MatSort,
     MatFormField,
     MatLabel,

@@ -1,14 +1,7 @@
 // Copyright 2026 Carnegie Mellon University. All Rights Reserved.
 // Released under a MIT (SEI)-style license. See LICENSE.md in the project root for license information.
 
-import {
-  Component,
-  DestroyRef,
-  inject,
-  input,
-  signal,
-  viewChild,
-} from '@angular/core';
+import { Component, DestroyRef, inject, input, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { MatButton, MatIconButton } from '@angular/material/button';
@@ -20,11 +13,6 @@ import {
   MatLabel,
   MatSuffix,
 } from '@angular/material/input';
-import {
-  MatSidenav,
-  MatSidenavContainer,
-  MatSidenavContent,
-} from '@angular/material/sidenav';
 import { MatSlideToggle } from '@angular/material/slide-toggle';
 import { MatTooltip } from '@angular/material/tooltip';
 import { Sort } from '@angular/material/sort';
@@ -78,10 +66,13 @@ import {
   DeploymentRuns,
   eventAutomationSummary,
   formatOffset,
-  isCurrentGroup,
+  groupState,
   manualTasksOf,
   moveState,
-  nextMove,
+  MoveState,
+  nextMoveStatus,
+  currentStatus,
+  startedText,
   MselScore,
   relativeTime,
   runCounts,
@@ -94,7 +85,6 @@ import {
   MselSectionRow,
   buildSectionRows,
 } from 'src/app/utilities/msel-section-rows';
-import { AutomationResultsDrawerComponent } from '../automation-results-drawer/automation-results-drawer.component';
 import { AutomationStatusChipComponent } from '../automation-status-chip/automation-status-chip.component';
 import { DataValueComponent } from '../data-value/data-value.component';
 import { FacilitatorAutomationPanelComponent } from '../facilitator-automation-panel/facilitator-automation-panel.component';
@@ -112,7 +102,6 @@ import { DurationViewComponent } from '../shared/duration-view/duration-view.com
 @Component({
   selector: 'app-facilitator-view',
   imports: [
-    AutomationResultsDrawerComponent,
     AutomationStatusChipComponent,
     DataValueComponent,
     DurationViewComponent,
@@ -124,9 +113,6 @@ import { DurationViewComponent } from '../shared/duration-view/duration-view.com
     MatIconButton,
     MatInput,
     MatLabel,
-    MatSidenav,
-    MatSidenavContainer,
-    MatSidenavContent,
     MatSlideToggle,
     MatSuffix,
     MatTooltip,
@@ -162,8 +148,6 @@ export class FacilitatorViewComponent implements ScenarioEventView {
   readonly standalone = input(false);
   readonly canChooseFields = input(false);
 
-  readonly drawer = viewChild(MatSidenav);
-
   msel = new MselPlus();
   // ScenarioEventView
   mselScenarioEvents: ScenarioEvent[] = [];
@@ -189,10 +173,12 @@ export class FacilitatorViewComponent implements ScenarioEventView {
   deploymentRuns = new DeploymentRuns([], null);
   scoring: MselScore = { score: 0, scoreEarned: 0, tasks: new Map() };
   userNames = new Map<string, string>();
-  onlyEventsWithTasks = this.uiDataService.getFacilitatorOnlyEventsWithTasks();
+  /** Off whenever the search row is closed, so no hidden filter applies: every event shows. */
+  onlyEventsWithTasks = false;
   readonly sections = new MselSectionExpansion();
-  drawerTask: AutomationTask | null = null;
   showRealTime = this.uiDataService.useRealTime();
+  /** The search row, closed until the filter button opens it. */
+  showSearch = false;
   readonly filterChange = new Subject<string>();
   readonly now = signal(new Date());
   readonly pausing = signal(false);
@@ -420,10 +406,6 @@ export class FacilitatorViewComponent implements ScenarioEventView {
     this.tasksByEvent = byEvent;
     this.taskNames = new Map(tasks.map((t) => [t.id, t.name]));
     this.rescore();
-    if (this.drawerTask) {
-      this.drawerTask =
-        tasks.find((t) => t.id === this.drawerTask.id) ?? this.drawerTask;
-    }
   }
 
   private rebuildRuns() {
@@ -481,20 +463,17 @@ export class FacilitatorViewComponent implements ScenarioEventView {
   }
 
   get next(): { label: string; detail: string } | undefined {
-    const move = nextMove(this.moveList, this.position);
-    if (!move) return undefined;
-    const at = new Date(
-      new Date(this.msel.startTime).valueOf() + (move.deltaSeconds ?? 0) * 1000,
+    return nextMoveStatus(
+      this.moveList,
+      this.position,
+      this.msel.startTime,
+      this.now(),
     );
-    return {
-      label: `Move ${move.moveNumber} at ${formatOffset(move.deltaSeconds ?? 0)}`,
-      detail: relativeTime(at, this.now()),
-    };
   }
 
   /**
    * The rows: every move and group, so a move can always be started, and the events the search and the toggle leave.
-   * The events stay in time order, the order the moves and groups run in. Every move starts collapsed.
+   * The events stay in time order, the order the moves and groups run in. Every event's task panel starts closed.
    */
   get displayRows(): MselSectionRow[] {
     const rows = buildSectionRows(
@@ -525,7 +504,8 @@ export class FacilitatorViewComponent implements ScenarioEventView {
   get columnCount(): number {
     return (
       this.facilitatorDataFields.length +
-      3 +
+      // the # and Automation columns
+      2 +
       (this.msel.showMoveOnFacilitatorView ? 1 : 0) +
       (this.msel.showGroupOnFacilitatorView ? 1 : 0) +
       (this.msel.showTimeOnFacilitatorView ? 1 : 0) +
@@ -539,18 +519,37 @@ export class FacilitatorViewComponent implements ScenarioEventView {
     );
   }
 
-  /** "Completed", "Current · started 10:45", or "scheduled +01:00:00 · in 12 min". */
-  moveStatus(moveNumber: number): string {
-    const state = moveState(moveNumber, this.position);
-    if (state === 'completed') return 'Completed';
-    if (state === 'current') {
-      const started =
-        this.execution?.currentGroupStartedAt ??
-        this.msel.currentGroupStartedAt;
-      return started
-        ? `Current · started ${new Date(started).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
-        : 'Current';
-    }
+  /** "completed", "current" or "upcoming", for the move row's Start Move or status. */
+  moveStateOf(moveNumber: number): MoveState {
+    return moveState(moveNumber, this.position);
+  }
+
+  /**
+   * "Current · started 10:45", or "Current" before the start time is known: the status of the current move and of its
+   * current group. The time is when the current group started, so a move's changes when a later group of it starts.
+   */
+  get currentMoveStatus(): string {
+    return currentStatus(this.startedAt);
+  }
+
+  /** " · started 10:45", after the summary's "Now: Move 1 · Group 0". */
+  get startedText(): string {
+    return startedText(this.startedAt);
+  }
+
+  private get startedAt() {
+    return (
+      this.execution?.currentGroupStartedAt ?? this.msel.currentGroupStartedAt
+    );
+  }
+
+  get currentGroupStatus(): string {
+    return this.currentMoveStatus;
+  }
+
+  /** When a move still to come is scheduled; nothing for the current move (its status says when it started) or a completed one. */
+  moveTiming(moveNumber: number): string {
+    if (moveState(moveNumber, this.position) !== 'upcoming') return '';
     const move = this.moveList.find((m) => +m.moveNumber === moveNumber);
     if (!move) return '';
     const at = new Date(
@@ -559,18 +558,9 @@ export class FacilitatorViewComponent implements ScenarioEventView {
     return `Scheduled ${formatOffset(move.deltaSeconds ?? 0)} · ${relativeTime(at, this.now())}`;
   }
 
-  /** The moves on the second of the two alternating backgrounds: every other move, in the order the rows show them. */
-  oddBandMoves(rows: MselSectionRow[]): Set<number> {
-    return new Set(
-      rows
-        .filter((r) => r.type === 'move')
-        .map((r) => r.moveNumber)
-        .filter((_, i) => i % 2 === 1),
-    );
-  }
-
-  isCurrentGroup(row: MselSectionRow): boolean {
-    return isCurrentGroup(row.moveNumber, row.groupNumber, this.position);
+  /** "completed", "current" or "upcoming", for the group row's status. */
+  groupState(row: MselSectionRow): MoveState {
+    return groupState(row.moveNumber, row.groupNumber, this.position);
   }
 
   /** The events of a move, or of one of its groups, whether or not the list shows them. */
@@ -714,47 +704,42 @@ export class FacilitatorViewComponent implements ScenarioEventView {
 
   setOnlyEventsWithTasks(value: boolean) {
     this.onlyEventsWithTasks = value;
-    this.uiDataService.setFacilitatorOnlyEventsWithTasks(value);
-  }
-
-  openHistory(task: AutomationTask) {
-    this.drawerTask = task;
-    void this.drawer()?.open();
-  }
-
-  closeHistory() {
-    void this.drawer()?.close();
-  }
-
-  historyLabel(task: AutomationTask): string {
-    const index = (this.tasksByEvent.get(task.scenarioEventId) ?? []).indexOf(
-      task,
-    );
-    return `${this.eventLabel(task.scenarioEventId)} › ${index + 1}. ${task.name}`;
-  }
-
-  toggleMove(moveNumber: number) {
-    this.sections.toggleMove(moveNumber);
-  }
-
-  toggleGroup(groupKey: string) {
-    this.sections.toggleGroup(groupKey);
   }
 
   toggleEvent(eventId: string) {
     this.sections.toggleEvent(eventId);
   }
 
+  /** A click on an event's row opens or closes its tasks, as its arrow does; an event without tasks does not open. */
+  toggleEventRow(event: ScenarioEvent) {
+    if (this.eventTasks(event).length > 0) this.toggleEvent(event.id);
+  }
+
+  /**
+   * The events the list shows that open: those with tasks. The move and group rows always show, so only the events
+   * open and close.
+   */
+  private get shownEventIds(): string[] {
+    return this.displayRows
+      .filter((r) => r.type === 'event' && this.eventTasks(r.event).length > 0)
+      .map((r) => r.event.id);
+  }
+
+  /** Opens the task panel of every event the list shows that has tasks. */
   expandAll() {
-    this.sections.expandAll(this.displayRows);
+    this.shownEventIds.forEach((id) => this.sections.eventIds.add(id));
   }
 
   collapseAll() {
-    this.sections.collapseAll();
+    this.sections.eventIds.clear();
   }
 
   get isFullyExpanded(): boolean {
-    return this.sections.isFullyExpanded(this.displayRows);
+    return this.shownEventIds.every((id) => this.sections.eventIds.has(id));
+  }
+
+  get isFullyCollapsed(): boolean {
+    return !this.shownEventIds.some((id) => this.sections.eventIds.has(id));
   }
 
   getDataValue(
@@ -785,11 +770,23 @@ export class FacilitatorViewComponent implements ScenarioEventView {
       this.userTheme() === Theme.DARK
         ? this.darkThemeTint
         : this.lightThemeTint;
-    // a tint over the move's background, which the row's background-color keeps
+    // a tint over the row's background, which its background-color keeps
     const color = `rgba(${meta[1]}, ${meta[2]}, ${meta[3]}, ${tint})`;
     return {
       'background-image': `linear-gradient(${color}, ${color})`,
     };
+  }
+
+  /**
+   * Opens or closes the search row; closing it clears the search, as on the Assessor View, and turns "Only events with
+   * tasks" off, so the events are never filtered by a control that cannot be seen.
+   */
+  setSearch(value: boolean) {
+    if (!value) {
+      this.applyFilter('');
+      this.setOnlyEventsWithTasks(false);
+    }
+    this.showSearch = value;
   }
 
   applyFilter(filterValue: string) {
