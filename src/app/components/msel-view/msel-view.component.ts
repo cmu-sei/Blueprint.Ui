@@ -631,8 +631,12 @@ export class MselViewComponent implements OnDestroy, ScenarioEventView {
   /** "Completed", "Current · started 10:45", or nothing for a move to come or a MSEL that is not deployed. */
   getMoveStatus(rowIndex: number): string {
     if (this.msel.status !== MselItemStatus.Deployed) return '';
-    const moveNum =
-      this.moveAndGroupNumbers[this.sortedScenarioEvents[rowIndex].id]?.[0];
+    // the numbering is kept by event id
+    const numbers = this.moveAndGroupNumbers as unknown as Record<
+      string,
+      number[] | undefined
+    >;
+    const moveNum = numbers[this.sortedScenarioEvents[rowIndex].id]?.[0];
     const current = this.msel.currentMoveNumber;
     switch (
       moveState(+moveNum, {

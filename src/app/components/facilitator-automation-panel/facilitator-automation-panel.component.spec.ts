@@ -61,6 +61,7 @@ async function renderPanel(
   canAct = true,
   scores = new Map<string, TaskScore>(),
   tasks: AutomationTask[] = TASKS,
+  runs: AutomationRun[] = RUNS,
 ) {
   const api = {
     runAutomationTask: vi.fn<
@@ -89,15 +90,13 @@ async function renderPanel(
     providers: [{ provide: AutomationService, useValue: api }],
     inputs: {
       tasks,
-      runs: new DeploymentRuns(RUNS, 'dep-1'),
+      runs: new DeploymentRuns(runs, 'dep-1'),
       canAct,
       taskNames: new Map(tasks.map((t) => [t.id, t.name])),
       scores,
     },
   });
-  const opened: AutomationTask[] = [];
-  rendered.fixture.componentInstance.history.subscribe((t) => opened.push(t));
-  return { ...rendered, api, opened };
+  return { ...rendered, api };
 }
 
 const row = (name: string) =>
@@ -139,12 +138,12 @@ describe('FacilitatorAutomationPanelComponent', () => {
   });
 
   /**
-   * Verifies: Run, Rerun and Cancel reach the API for the task or run they name, and History hands the task up.
-   * Interacts with: AutomationService.runAutomationTask / rerunAutomationRun / cancelAutomationRun (stubs), the history output.
-   * Data: run t-3, rerun r-2, cancel r-1, open the history of t-2.
+   * Verifies: Run, Rerun and Cancel reach the API for the task or run they name.
+   * Interacts with: AutomationService.runAutomationTask / rerunAutomationRun / cancelAutomationRun (stubs).
+   * Data: run t-3, rerun r-2, cancel r-1.
    */
-  it('runs, reruns, cancels and opens the history', async () => {
-    const { api, opened } = await renderPanel();
+  it('runs, reruns and cancels', async () => {
+    const { api } = await renderPanel();
     const user = userEvent.setup();
 
     await user.click(
@@ -156,9 +155,6 @@ describe('FacilitatorAutomationPanelComponent', () => {
     await user.click(
       screen.getByRole('button', { name: 'Cancel Snapshot web-01' }),
     );
-    await user.click(
-      screen.getByRole('button', { name: 'History of Collect IIS log' }),
-    );
 
     expect(api.runAutomationTask).toHaveBeenCalledWith('t-3', {
       triggerChain: true,
@@ -167,7 +163,38 @@ describe('FacilitatorAutomationPanelComponent', () => {
       triggerChain: true,
     });
     expect(api.cancelAutomationRun).toHaveBeenCalledWith('r-1');
-    expect(opened.map((t) => t.id)).toEqual(['t-2']);
+  });
+
+  /**
+   * Verifies: a task lists every run of the deployment, newest first, each with its status and output, with the task's
+   * name on the first row only and one Rerun, on the newest run.
+   * Interacts with: the run rows, DeploymentRuns.byTask.
+   * Data: t-2 failed with "exit code 1", after an earlier run that failed with "timed out".
+   */
+  it('lists every run of a task, newest first, with one Rerun', async () => {
+    await renderPanel(true, new Map(), TASKS, [
+      ...RUNS,
+      {
+        id: 'r-0',
+        automationTaskId: 't-2',
+        mselRunId: 'dep-1',
+        status: AutomationStatus.Failed,
+        startedAt: new Date('2026-01-01T10:30:00Z'),
+        results: [{ id: 'res-0', vmName: 'web-01', actualOutput: 'timed out' }],
+      },
+    ]);
+
+    const newest = screen.getByText('exit code 1').closest('tr');
+    const earlier = screen.getByText('timed out').closest('tr');
+    expect(newest.nextElementSibling).toBe(earlier);
+    expect(
+      within(earlier).queryByText(/Collect IIS log/),
+    ).not.toBeInTheDocument();
+    expect(
+      screen
+        .getAllByRole('button', { name: /^Rerun / })
+        .map((b) => b.closest('tr')),
+    ).toEqual([newest]);
   });
 
   /**
@@ -238,21 +265,17 @@ describe('FacilitatorAutomationPanelComponent', () => {
   });
 
   /**
-   * Verifies: read-only, there is no Run, Rerun or Cancel, only History.
+   * Verifies: read-only, the runs show but there is no Run, Rerun or Cancel.
    * Interacts with: canAct.
    * Data: canAct false.
    */
-  it('offers only the history without the right to act', async () => {
+  it('offers no actions without the right to act', async () => {
     await renderPanel(false);
 
     expect(
       screen.queryByRole('columnheader', { name: 'Score' }),
     ).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole('button', { name: /^(Run|Rerun|Cancel) / }),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.getAllByRole('button', { name: /^History of / }),
-    ).toHaveLength(3);
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+    expect(screen.getByText('exit code 1')).toBeInTheDocument();
   });
 });

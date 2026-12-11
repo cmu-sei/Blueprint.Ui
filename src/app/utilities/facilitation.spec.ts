@@ -13,14 +13,18 @@ import {
   canCancel,
   cannotRerun,
   cannotRun,
+  currentStatus,
   eventAutomationSummary,
   formatOffset,
+  groupState,
   manualTasksOf,
   moveState,
   nextMove,
+  nextMoveStatus,
   relativeTime,
   runCounts,
   scoreTasks,
+  startedText,
 } from './facilitation';
 
 const task = (
@@ -271,6 +275,49 @@ describe('the exercise timeline', () => {
     expect(nextMove(moves, {}).moveNumber).toBe(0);
     expect(nextMove(moves, { currentMoveNumber: 1 }).moveNumber).toBe(2);
     expect(nextMove(moves, { currentMoveNumber: 2 })).toBeUndefined();
+  });
+
+  /**
+   * Verifies: a group is completed before the current one, in an earlier move or earlier in the current move, current,
+   * or upcoming; a move started without a group is at its group 0.
+   * Data: the exercise at move 1 group 1, then at move 1 with no group.
+   */
+  it('places the groups around the current one', () => {
+    const at = { currentMoveNumber: 1, currentGroupNumber: 1 };
+
+    expect(groupState(0, 3, at)).toBe('completed');
+    expect(groupState(1, 0, at)).toBe('completed');
+    expect(groupState(1, 1, at)).toBe('current');
+    expect(groupState(1, 2, at)).toBe('upcoming');
+    expect(groupState(2, 0, at)).toBe('upcoming');
+    expect(groupState(1, 0, { currentMoveNumber: 1 })).toBe('current');
+    expect(groupState(0, 0, {})).toBe('upcoming');
+  });
+
+  /**
+   * Verifies: the next move reads "Move n at +offset" and when, from the MSEL's start; there is none after the last;
+   * the start of the current group reads " · started hh:mm", and nothing before it is known.
+   * Data: moves 0, 1 and 2 from a 10:00 start, at move 1, 40 minutes in; a group started at 10:15.
+   */
+  it('says what is next and when the current group started', () => {
+    const start = new Date('2026-01-01T10:00:00Z');
+    const now = new Date('2026-01-01T10:40:00Z');
+    const startedAt = new Date('2026-01-01T10:15:00Z');
+    const time = startedAt.toLocaleTimeString([], {
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+
+    expect(nextMoveStatus(moves, { currentMoveNumber: 1 }, start, now)).toEqual(
+      { label: 'Move 2 at +01:00:00', detail: 'in 20 min' },
+    );
+    expect(
+      nextMoveStatus(moves, { currentMoveNumber: 2 }, start, now),
+    ).toBeUndefined();
+    expect(startedText(startedAt)).toBe(` · started ${time}`);
+    expect(startedText(null)).toBe('');
+    expect(currentStatus(startedAt)).toBe(`Current · started ${time}`);
+    expect(currentStatus(undefined)).toBe('Current');
   });
 
   /**

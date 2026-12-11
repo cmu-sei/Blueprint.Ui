@@ -162,17 +162,6 @@ export function moveState(
   return moveNumber === current ? 'current' : 'upcoming';
 }
 
-export function isCurrentGroup(
-  moveNumber: number,
-  groupNumber: number,
-  execution: MselExecution | undefined,
-): boolean {
-  return (
-    execution?.currentMoveNumber === moveNumber &&
-    execution?.currentGroupNumber === groupNumber
-  );
-}
-
 /**
  * Where a group is in the deployed exercise: completed when it comes before the current group (in an earlier move, or
  * earlier in the current move), current, or upcoming. A move started without a group is at its group 0.

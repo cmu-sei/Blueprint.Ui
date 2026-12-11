@@ -509,6 +509,12 @@ function values(fixture: ComponentFixture<unknown>): DataValueStub[] {
 const byField = (fixture: ComponentFixture<unknown>, name: string) =>
   values(fixture).find((v) => v.dataField().name === name);
 
+/** The first event row, which a click opens: it has no name of its own, being the event's cells. */
+const eventRow = (fixture: ComponentFixture<unknown>) =>
+  (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>(
+    'tr.event-row',
+  );
+
 /** Opens Move 1 and answers the MSEL's statement request with `statements`; returns the user. */
 async function openMove(
   fixture: ComponentFixture<unknown>,
@@ -2468,7 +2474,7 @@ describe('AssessorViewComponent', () => {
         statement('s-g2', 2, { context: inGroup(2) }),
       ]);
 
-      await user.click(screen.getByTitle('Click to expand/collapse'));
+      await user.click(eventRow(fixture));
       fixture.detectChanges();
 
       expect(rowsShown().map(([count]) => count)).toEqual(['×2', '']);
@@ -2487,7 +2493,7 @@ describe('AssessorViewComponent', () => {
      */
     it('rebuilds only the section whose group was opened', async () => {
       const { fixture, user } = await openMoveWith(REPEATS());
-      const view = fixture.componentInstance as AssessorViewComponent;
+      const view = fixture.componentInstance;
       const move = view.getSectionStatementList('move-1');
       const { filtered, items } = move;
       const eventItems = view.getSectionStatementList('event-se-1').items;
@@ -3232,7 +3238,7 @@ describe('AssessorViewComponent', () => {
       const user = await openMove(fixture);
       await chooseBlue(fixture, user);
       answer(calls[0], ANSWERED);
-      await user.click(screen.getByTitle('Click to expand/collapse'));
+      await user.click(eventRow(fixture));
       fixture.detectChanges();
       await chooseTeam(fixture, user, 'Blue', 1);
 

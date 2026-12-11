@@ -222,6 +222,8 @@ async function renderView(
     mselLater?: boolean;
     /** The answer to the view's first read of the execution; later reads answer at once. */
     firstExecution?: Observable<MselExecution>;
+    /** Changes to the server's execution, as every read answers it. */
+    execution?: Partial<MselExecution>;
   } = {},
 ) {
   const {
@@ -232,9 +234,12 @@ async function renderView(
     events = EVENTS,
     mselLater = false,
     firstExecution,
+    execution = {},
   } = options;
   const executionApi = {
-    getMselExecution: vi.fn(() => of(structuredClone(EXECUTION))),
+    getMselExecution: vi.fn(() =>
+      of({ ...structuredClone(EXECUTION), ...execution }),
+    ),
     setMselAutomationPaused: vi.fn<
       (id: string, form?: AutomationPausedForm) => Observable<MselExecution>
     >(() => of({ ...structuredClone(EXECUTION), automationPaused: true })),
@@ -299,18 +304,40 @@ async function renderView(
 const expandAll = () =>
   userEvent.setup().click(screen.getByRole('button', { name: 'Expand All' }));
 
+/** Opens the search row and turns on "Only events with tasks". */
+async function onlyEventsWithTasks() {
+  const user = userEvent.setup();
+  await user.click(screen.getByRole('button', { name: 'Search Events' }));
+  await user.click(
+    screen.getByRole('switch', { name: 'Only events with tasks' }),
+  );
+}
+
+/** An exercise that no move has started yet. */
+const NOT_STARTED = {
+  msel: { currentMoveNumber: null, currentGroupNumber: null },
+  execution: { currentMoveNumber: null, currentGroupNumber: null },
+};
+
+const rowOf = (text: string) =>
+  screen.getByText(text).closest('tr') as HTMLElement;
+
 describe('FacilitatorViewComponent', () => {
   beforeEach(() => localStorage.clear());
 
   /**
-   * Verifies: the summary says where the exercise is, how its tasks stand, and which move is next.
-   * Interacts with: runCounts, nextMove, the execution store.
-   * Data: the MSEL at move 1 group 0; t-1's run failed; move 2 at +01:00:00.
+   * Verifies: the summary says where the exercise is and when that group started, how its tasks stand, and which move is next.
+   * Interacts with: runCounts, nextMoveStatus, startedText, the execution store.
+   * Data: the MSEL at move 1 group 0, started at 10:15; t-1's run failed; move 2 at +01:00:00.
    */
   it('summarizes the exercise', async () => {
-    await renderView();
+    await renderView({
+      msel: { currentGroupStartedAt: new Date('2026-01-01T10:15:00Z') },
+    });
 
-    expect(screen.getByText(/Now: Move 1 · Group 0/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/Now: Move 1 · Group 0 · started \S/),
+    ).toBeInTheDocument();
     expect(screen.getByText('1 failed')).toBeInTheDocument();
     expect(screen.getByText(/Next: Move 2 at \+01:00:00/)).toBeInTheDocument();
   });
@@ -330,39 +357,53 @@ describe('FacilitatorViewComponent', () => {
   });
 
   /**
-   * Verifies: every move has a header, the one with no events too, with where it stands; with the toggle on an event without tasks is hidden, and turning it off shows it, in the group the server put it in.
-   * Interacts with: displayRows, the server positions, the Only events with tasks toggle, Expand All.
-   * Data: moves 0 (no events), 1 (current) and 2; se-2 has no tasks and is in move 1 group 1.
+   * Verifies: every move, group and event has a row, the move with no events too, in the group the server put it in;
+   * a move or group offers Start until it starts, then says it is current, then completed. With "Only events with
+   * tasks" on an event without tasks is hidden, its group's row is not, and closing the search row turns it off.
+   * Interacts with: displayRows, the server positions, moveState/groupState, the search row and its toggle.
+   * Data: the exercise at move 1 group 0; moves 0 (no events, completed), 1 and 2; se-2 has no tasks and is in move 1
+   * group 1; the MSEL uses Gallery.
    */
-  it('lists every move and only the events with tasks', async () => {
+  it('lists every move, group and event, and where each stands', async () => {
     await renderView();
-    await expandAll();
+    const user = userEvent.setup();
 
-    expect(screen.getByText('Move 0')).toBeInTheDocument();
-    expect(screen.getByText('Completed')).toBeInTheDocument();
-    // move 1 and its group 0
-    expect(screen.getAllByText(/^Current/)).toHaveLength(2);
-    expect(screen.getByText(/^Scheduled \+01:00:00/)).toBeInTheDocument();
-    expect(screen.getByText('Phishing wave')).toBeInTheDocument();
-    expect(screen.queryByText('Quiet hour')).not.toBeInTheDocument();
-
-    await userEvent
-      .setup()
-      .click(screen.getByRole('switch', { name: 'Only events with tasks' }));
-    await expandAll();
-    const quiet = screen.getByText('Quiet hour').closest('tr') as HTMLElement;
+    expect(within(rowOf('Move 0')).getByText('Completed')).toBeInTheDocument();
+    expect(within(rowOf('Move 1')).getByText('Current')).toBeInTheDocument();
+    expect(
+      within(rowOf('Move 2')).getByText(/^Scheduled \+01:00:00/),
+    ).toBeInTheDocument();
+    expect(screen.getAllByText('Group 0')).toHaveLength(2);
+    // move 1's group 0 is current, and its group 1 still to come
+    expect(screen.getAllByText('Current')).toHaveLength(2);
+    expect(
+      screen
+        .getAllByRole('button', { name: /^Start (Move|Group) \d+$/ })
+        .map((b) => b.textContent?.trim()),
+    ).toEqual(['Start Group 1', 'Start Move 2']);
     // # , Move, Group: the server's group 1
-    expect(within(quiet).getAllByRole('cell')[3]).toHaveTextContent('1');
-    expect(localStorage.getItem('uiState')).toContain(
-      '"facilitatorOnlyEventsWithTasks":false',
-    );
+    expect(
+      within(rowOf('Quiet hour')).getAllByRole('cell')[2],
+    ).toHaveTextContent('1');
+
+    await onlyEventsWithTasks();
+    expect(screen.queryByText('Quiet hour')).not.toBeInTheDocument();
+    expect(screen.getByText('Group 1')).toBeInTheDocument();
+    expect(screen.getByText('Phishing wave')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Clear Search' }));
+    expect(
+      screen.queryByRole('switch', { name: 'Only events with tasks' }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByText('Quiet hour')).toBeInTheDocument();
   });
 
   /**
-   * Verifies: a move or group offers Start only when starting it does something: moves CITE (moves only) or Gallery,
-   * or runs tasks. Tasks count whether or not the list shows their events.
+   * Verifies: before the exercise starts, a move or group offers Start only when starting it does something: moves CITE
+   * (moves only) or Gallery, or runs tasks. Group 0 never has its own: Start Move starts it.
    * Interacts with: canStartMove, canStartGroup, msel.useCite/useGallery.
-   * Data: move 0 has no events; move 1 group 0 has Phishing wave's task, and group 1 only Quiet hour, with none.
+   * Data: no move started; move 0 has no events; move 1 group 0 has Phishing wave's task, and group 1 only Quiet hour,
+   * with none.
    */
   describe('offers Start only when there is something to do', () => {
     const startButtons = () =>
@@ -371,26 +412,21 @@ describe('FacilitatorViewComponent', () => {
         .map((b) => b.textContent?.trim());
 
     it('without CITE or Gallery, only for the moves and groups with tasks', async () => {
-      await renderView({ msel: { useGallery: false } });
-      await expandAll();
-      // the toggle off shows Quiet hour's group, which still has no tasks
-      await userEvent
-        .setup()
-        .click(screen.getByRole('switch', { name: 'Only events with tasks' }));
-      await expandAll();
+      await renderView({
+        msel: { ...NOT_STARTED.msel, useGallery: false },
+        execution: NOT_STARTED.execution,
+      });
 
       expect(screen.getByText('Quiet hour')).toBeInTheDocument();
       expect(startButtons()).toEqual(['Start Move 1', 'Start Move 2']);
     });
 
     it('with Gallery, for every move and group', async () => {
-      await renderView({ msel: { useGallery: true } });
-      await userEvent
-        .setup()
-        .click(screen.getByRole('switch', { name: 'Only events with tasks' }));
-      await expandAll();
+      await renderView({
+        msel: { ...NOT_STARTED.msel, useGallery: true },
+        execution: NOT_STARTED.execution,
+      });
 
-      // group 0 never has its own: Start Move starts it
       expect(startButtons()).toEqual([
         'Start Move 0',
         'Start Move 1',
@@ -401,12 +437,14 @@ describe('FacilitatorViewComponent', () => {
 
     it('with CITE only, for every move and for the groups with tasks', async () => {
       await renderView({
-        msel: { useGallery: false, useCite: true, citeEvaluationId: 'ev-1' },
+        msel: {
+          ...NOT_STARTED.msel,
+          useGallery: false,
+          useCite: true,
+          citeEvaluationId: 'ev-1',
+        },
+        execution: NOT_STARTED.execution,
       });
-      await userEvent
-        .setup()
-        .click(screen.getByRole('switch', { name: 'Only events with tasks' }));
-      await expandAll();
 
       expect(startButtons()).toEqual([
         'Start Move 0',
@@ -417,52 +455,57 @@ describe('FacilitatorViewComponent', () => {
   });
 
   /**
-   * Verifies: the view opens with every move collapsed, so only the move headers and their Start buttons show.
-   * Interacts with: MselSectionExpansion, Expand All.
-   * Data: moves 0, 1 and 2, with events in moves 1 and 2.
+   * Verifies: every event starts closed; an event with tasks opens to its tasks by a click on its row or by Enter once
+   * it has the focus, and Expand All and Collapse All open and close them all; an event without tasks does not open.
+   * Interacts with: toggleEventRow, expandAll/collapseAll, the automation panel.
+   * Data: Phishing wave (se-1) with t-1, whose run failed; Quiet hour (se-2) with no tasks.
    */
-  it('opens with every move collapsed', async () => {
+  it('opens the events with tasks', async () => {
     await renderView();
+    const user = userEvent.setup();
+    const phishing = rowOf('Phishing wave');
 
-    for (const move of ['Move 0', 'Move 1', 'Move 2']) {
-      expect(screen.getByRole('button', { name: move })).toHaveAttribute(
-        'aria-expanded',
-        'false',
-      );
-    }
-    expect(screen.getByRole('button', { name: 'Start Move 1' })).toBeVisible();
-    expect(screen.queryByRole('button', { name: /^Start Group/ })).toBeNull();
-    expect(screen.queryByText('Phishing wave')).not.toBeInTheDocument();
-    expect(screen.queryByText('Portal defaced')).not.toBeInTheDocument();
+    expect(phishing).toHaveAttribute('aria-expanded', 'false');
+    expect(rowOf('Quiet hour')).not.toHaveAttribute('aria-expanded');
+    expect(screen.queryByText('1. Snapshot web-01')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Collapse All' })).toBeDisabled();
+
+    await user.click(phishing);
+    expect(phishing).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByText('1. Snapshot web-01')).toBeInTheDocument();
+    await user.keyboard('{Enter}');
+    expect(screen.queryByText('1. Snapshot web-01')).not.toBeInTheDocument();
+
+    await user.click(rowOf('Quiet hour'));
+    // no panel opens under it: the next row is move 2's
+    expect(rowOf('Quiet hour').nextElementSibling).toHaveClass(
+      'move-header-row',
+    );
 
     await expandAll();
-    expect(screen.getByText('Phishing wave')).toBeInTheDocument();
+    expect(screen.getByText('1. Snapshot web-01')).toBeInTheDocument();
+    expect(screen.getByText('1. Notify Blue')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Expand All' })).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: 'Collapse All' }));
+    expect(screen.queryByText('1. Notify Blue')).not.toBeInTheDocument();
   });
 
   /**
-   * Verifies: every other move, with its groups and events, has the other background, and an event's highlight is a tint over it.
-   * Interacts with: the move-band-odd class and getRowStyle.
-   * Data: moves 0, 1 and 2; Phishing wave (move 1) highlighted red, Portal defaced (move 2) not.
+   * Verifies: an event's highlight is a tint over the rows' background, and an event without one has none.
+   * Interacts with: getRowStyle.
+   * Data: Phishing wave highlighted red, Portal defaced not.
    */
-  it('alternates the backgrounds of the moves and keeps event highlights', async () => {
+  it('tints a highlighted event', async () => {
     await renderView({
       events: EVENTS.map((e) =>
         e.id === 'se-1' ? { ...e, rowMetadata: '0,255,0,0' } : e,
       ),
     });
-    await expandAll();
 
-    const row = (text: string) => screen.getByText(text).closest('tr');
-    expect(row('Move 0')).not.toHaveClass('move-band-odd');
-    expect(row('Move 1')).toHaveClass('move-band-odd');
-    expect(row('Move 2')).not.toHaveClass('move-band-odd');
-    const phishing = row('Phishing wave') as HTMLElement;
-    expect(phishing).toHaveClass('move-band-odd');
+    const phishing = rowOf('Phishing wave');
     expect(phishing.style.backgroundImage).toContain('rgba(255, 0, 0, 0.4)');
     expect(phishing.style.backgroundColor).toBe('');
-    const defaced = row('Portal defaced') as HTMLElement;
-    expect(defaced).not.toHaveClass('move-band-odd');
-    expect(defaced.style.backgroundImage).toBe('');
+    expect(rowOf('Portal defaced').style.backgroundImage).toBe('');
   });
 
   /**
@@ -472,17 +515,15 @@ describe('FacilitatorViewComponent', () => {
    */
   it('shows the columns the MSEL chose', async () => {
     await renderView();
-    await expandAll();
 
     const headers = within(screen.getAllByRole('rowgroup')[0])
       .getAllByRole('columnheader')
       .map((h) => h.textContent.trim());
     expect(headers).toEqual([
-      'Expand',
       '#',
       'Move',
       'Group',
-      'Time',
+      'Execution Time',
       'Automation',
       'Title',
     ]);
@@ -541,7 +582,8 @@ describe('FacilitatorViewComponent', () => {
    * Verifies: Start Move starts the move's group 0, so it offers only that group's manual tasks; a later group's wait
    * for its own Start Group.
    * Interacts with: openAdvance, the advance dialog data.
-   * Data: move 1's group 0 (Phishing wave) gains the manual task Brief, and its group 1 (Quiet hour) Collect logs.
+   * Data: no move started; move 1's group 0 (Phishing wave) gains the manual task Brief, and its group 1 (Quiet hour)
+   * Collect logs.
    */
   it("offers only group 0's manual tasks when starting a move", async () => {
     const manual = (id: string, scenarioEventId: string, name: string) => ({
@@ -554,6 +596,7 @@ describe('FacilitatorViewComponent', () => {
       triggerCondition: AutomationTrigger.Manual,
     });
     const { open } = await renderView({
+      ...NOT_STARTED,
       tasks: [
         ...TASKS,
         manual('t-4', 'se-1', 'Brief'),
@@ -571,7 +614,6 @@ describe('FacilitatorViewComponent', () => {
       'Event 1 › 2. Brief',
     ]);
 
-    await expandAll();
     await user.click(screen.getByRole('button', { name: 'Start Group 1' }));
     expect(offered(1).groupNumber).toBe(1);
     expect(offered(1).tasks.map((t) => t.label)).toEqual([
@@ -767,42 +809,17 @@ describe('FacilitatorViewComponent', () => {
   });
 
   /**
-   * Verifies: a row's number is the event's place in the MSEL, as the labels in the Start dialog and the history are, so hiding rows does not renumber the others.
+   * Verifies: a row's number is the event's place in the MSEL, as the labels in the Start dialog are, so hiding rows
+   * does not renumber the others.
    * Interacts with: eventNumber, the Only events with tasks toggle (on).
    * Data: se-2 hidden for having no tasks; se-3 is the MSEL's third event.
    */
   it('numbers each row by its place in the MSEL', async () => {
     await renderView();
-    await expandAll();
-
-    const defaced = screen
-      .getByText('Portal defaced')
-      .closest('tr') as HTMLElement;
-    expect(within(defaced).getAllByRole('cell')[1]).toHaveTextContent('3');
-    expect(
-      within(defaced).getByRole('button', { name: 'Event 3 automation' }),
-    ).toBeInTheDocument();
-  });
-
-  /**
-   * Verifies: an event opens to its automation panel, and a task's history opens in the drawer named by event and task.
-   * Interacts with: toggleEvent, the automation panel's history output, the results drawer.
-   * Data: se-1 with t-1, whose run failed.
-   */
-  it('opens a task history', async () => {
-    const { fixture } = await renderView();
-    const user = userEvent.setup();
-    await expandAll();
-
-    await user.click(
-      screen.getByRole('button', { name: 'History of Snapshot web-01' }),
-    );
-    fixture.detectChanges();
+    await onlyEventsWithTasks();
 
     expect(
-      await screen.findByRole('heading', {
-        name: 'Event 1 › 1. Snapshot web-01',
-      }),
-    ).toBeInTheDocument();
+      within(rowOf('Portal defaced')).getAllByRole('cell')[0],
+    ).toHaveTextContent('3');
   });
 });

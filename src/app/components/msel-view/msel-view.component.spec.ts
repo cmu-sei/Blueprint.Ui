@@ -29,6 +29,7 @@ import {
   Msel,
   MselCompetency,
   MselCompetencyService,
+  MselItemStatus,
   ScenarioEvent,
   Team,
   User,
@@ -274,14 +275,16 @@ describe('MselViewComponent', () => {
     async function renderStandalone(
       msel: Msel = STANDALONE_MSEL,
       scenarioEvents: ScenarioEvent[] = EVENTS,
+      moves: Move[] = MOVES,
+      dataValues: DataValue[] = STANDALONE_VALUES,
     ) {
       const apis = mselLoadApiStubs({
         msel,
         dataFields: STANDALONE_FIELDS,
-        dataValues: STANDALONE_VALUES,
+        dataValues,
         scenarioEvents,
         cards: CARDS,
-        moves: MOVES,
+        moves,
       });
       // msel/:mselid/view has the MSEL in the path and no ?msel
       const { route } = activatedRouteStub({}, { mselid: 'msel-1' });
@@ -397,6 +400,72 @@ describe('MselViewComponent', () => {
         table.getByRole('columnheader', { name: 'Integration Target' }),
       ).toBeInTheDocument();
       expect(table.getByRole('cell', { name: 'Gallery' })).toBeInTheDocument();
+    });
+
+    /**
+     * Verifies: a deployed MSEL's top row says where the exercise is and what is next, and its move rows say which moves
+     * are completed and which is current, since when; an undeployed MSEL's show neither, though the filter button stays.
+     * Interacts with: app-msel-progress, getMoveStatus, the move rows.
+     * Data: moves 1, 2 and 3 at +0, +15 and +30 minutes, one event each; the exercise at move 2, started at 10:15.
+     */
+    it.each([
+      { label: 'deployed', status: MselItemStatus.Deployed },
+      { label: 'not deployed', status: MselItemStatus.Approved },
+    ])('says where the exercise is when $label', async ({ status }) => {
+      const startedAt = new Date('2026-01-01T10:15:00Z');
+      await renderStandalone(
+        {
+          ...STANDALONE_MSEL,
+          status,
+          startTime: new Date('2026-01-01T10:00:00Z'),
+          currentMoveNumber: 2,
+          currentGroupNumber: 0,
+          currentGroupStartedAt: startedAt,
+        },
+        [0, 900, 1800].map((deltaSeconds, i) => ({
+          ...EVENTS[0],
+          id: `se-${i + 1}`,
+          deltaSeconds,
+        })),
+        [0, 900, 1800].map((deltaSeconds, i) => ({
+          id: `move-${i + 1}`,
+          mselId: 'msel-1',
+          moveNumber: i + 1,
+          deltaSeconds,
+        })),
+        // the view lists only the events with values
+        [1, 2, 3].map((i) => ({
+          id: `dv-title-${i}`,
+          scenarioEventId: `se-${i}`,
+          dataFieldId: 'df-title',
+          value: `Inject ${i}`,
+        })),
+      );
+      const moveRow = (move: number) =>
+        screen.getByText(new RegExp(`^\\s*Start Move ${move}`)).closest('td');
+      const time = startedAt.toLocaleTimeString([], {
+        hour: '2-digit',
+        minute: '2-digit',
+      });
+
+      expect(
+        screen.getByRole('button', { name: 'Search Events' }),
+      ).toBeInTheDocument();
+      if (status === MselItemStatus.Deployed) {
+        expect(
+          screen.getByText(`Now: Move 2 · Group 0 · started ${time}`),
+        ).toBeInTheDocument();
+        expect(
+          screen.getByText(/^Next: Move 3 at \+00:30:00/),
+        ).toBeInTheDocument();
+        expect(moveRow(1)).toHaveTextContent('Completed');
+        expect(moveRow(2)).toHaveTextContent(`Current · started ${time}`);
+        expect(moveRow(3)).not.toHaveTextContent(/Completed|Current/);
+      } else {
+        expect(screen.queryByText(/^Now:/)).not.toBeInTheDocument();
+        expect(moveRow(1)).not.toHaveTextContent('Completed');
+        expect(moveRow(2)).not.toHaveTextContent('Current');
+      }
     });
 
     /**
