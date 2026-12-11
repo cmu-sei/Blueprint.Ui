@@ -21,6 +21,7 @@ import { MatIcon } from '@angular/material/icon';
 import { MatInput } from '@angular/material/input';
 import { MatProgressSpinner } from '@angular/material/progress-spinner';
 import { MselDataService } from 'src/app/data/msel/msel-data.service';
+import { MselQuery } from 'src/app/data/msel/msel.query';
 import { CardDataService } from 'src/app/data/card/card-data.service';
 import { CardTeamDataService } from 'src/app/data/team/card-team-data.service';
 import { MselCompetencyDataService } from 'src/app/data/msel-competency/msel-competency-data.service';
@@ -75,6 +76,7 @@ export interface AssistTurn {
 })
 export class MselAssistantComponent {
   private mselDataService = inject(MselDataService);
+  private mselQuery = inject(MselQuery);
   private mselTechniqueDataService = inject(MselTechniqueDataService);
   private teamDataService = inject(TeamDataService);
   private organizationDataService = inject(OrganizationDataService);
@@ -98,10 +100,15 @@ export class MselAssistantComponent {
   // the MSEL this conversation is about; the panel stays open when the planner opens another MSEL, so its proposals
   // must not be asked about or applied to that one
   private conversationMselId: string | undefined;
+  // the panel was closed: its conversation is gone, but an apply still in flight was saved
+  private closed = false;
 
   constructor() {
-    // a panel that is closed starts no reloads: an answer that comes after belongs to a conversation that is gone
-    inject(DestroyRef).onDestroy(() => (this.turns = []));
+    // a panel that is closed shows no more answers: they belong to a conversation that is gone
+    inject(DestroyRef).onDestroy(() => {
+      this.closed = true;
+      this.turns = [];
+    });
     effect(() => {
       const mselId = this.mselId();
       if (mselId !== this.conversationMselId) {
@@ -231,8 +238,13 @@ export class MselAssistantComponent {
       .subscribe({
         next: (result) => {
           turn.results = result.results ?? [];
-          // an answer for a MSEL the planner has left loads nothing into the stores the open MSEL shows
+          // an answer for a MSEL the planner has left loads nothing into the stores the open MSEL shows; one that comes
+          // after the panel closed still reloads the MSEL it changed while that MSEL is the one open, or its tabs would
+          // show what was there before the apply
           if (this.turns !== turns) {
+            if (this.closed && this.mselQuery.getActiveId() === mselId) {
+              this.reload(mselId, changes);
+            }
             return;
           }
           this.isApplying = false;

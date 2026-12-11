@@ -11,6 +11,7 @@ import {
   MselAssistResult,
 } from 'src/app/generated/blueprint.api';
 import { MselDataService } from 'src/app/data/msel/msel-data.service';
+import { MselQuery } from 'src/app/data/msel/msel.query';
 import { TeamDataService } from 'src/app/data/team/team-data.service';
 import { OrganizationDataService } from 'src/app/data/organization/organization-data.service';
 import { CardDataService } from 'src/app/data/card/card-data.service';
@@ -72,9 +73,15 @@ async function renderAssistant(
   const rangeChanged$ = new Subject<string>();
   const rangeChanged = vi.fn();
   rangeChanged$.subscribe(rangeChanged);
+  // the MSEL page open now, as the store says
+  const activeMsel = { id: 'msel-1' };
   const rendered = await renderComponent(MselAssistantComponent, {
     inputs: { mselId: 'msel-1' },
     providers: [
+      {
+        provide: MselQuery,
+        useValue: { getActiveId: () => activeMsel.id },
+      },
       {
         provide: MselDataService,
         useValue: {
@@ -133,6 +140,7 @@ async function renderAssistant(
     loaders,
     scoringModelChanged,
     rangeChanged,
+    activeMsel,
     user: userEvent.setup(),
   };
 }
@@ -405,11 +413,12 @@ describe('MselAssistantComponent', () => {
   });
 
   /**
-   * Verifies: an apply answered after the planner opened another MSEL loads nothing, so the open MSEL's lists keep its own data.
-   * Interacts with: MselDataService.applyAssistantChanges answering late, the data services' loaders.
-   * Data: an apply held back until the input is msel-2.
+   * Verifies: an apply answered after the panel closed still reloads the MSEL it changed when that MSEL is still open, so
+   * its tabs show the changes.
+   * Interacts with: MselDataService.applyAssistantChanges answering late, MselQuery.getActiveId, the data services' loaders.
+   * Data: an apply held back until the panel is closed, with msel-1 still the active MSEL.
    */
-  it('loads nothing when an apply answers after the panel is closed', async () => {
+  it('reloads the open MSEL when an apply answers after the panel is closed', async () => {
     const applied = new Subject<MselAssistApplyResult>();
     const { fixture, loaders, user } = await renderAssistant(
       undefined,
@@ -421,11 +430,38 @@ describe('MselAssistantComponent', () => {
     fixture.destroy();
     applied.next({ results: [] });
 
+    expect(loaders.teams).toHaveBeenCalledWith('msel-1');
+    expect(loaders.dataValues).toHaveBeenCalledWith('msel-1');
+  });
+
+  /**
+   * Verifies: an apply answered after the panel closed and another MSEL opened loads nothing into the open MSEL's stores.
+   * Interacts with: MselDataService.applyAssistantChanges answering late, MselQuery.getActiveId, the data services' loaders.
+   * Data: an apply held back until the panel is closed and msel-2 is the active MSEL.
+   */
+  it('loads nothing when an apply answers after the panel is closed and another MSEL opened', async () => {
+    const applied = new Subject<MselAssistApplyResult>();
+    const { fixture, loaders, user, activeMsel } = await renderAssistant(
+      undefined,
+      () => applied,
+    );
+    await askFor(user, 'Add a CERT team');
+    await user.click(screen.getByRole('button', { name: /Apply/ }));
+
+    fixture.destroy();
+    activeMsel.id = 'msel-2';
+    applied.next({ results: [] });
+
     for (const load of Object.values(loaders)) {
       expect(load).not.toHaveBeenCalled();
     }
   });
 
+  /**
+   * Verifies: an apply answered after the planner opened another MSEL loads nothing, so the open MSEL's lists keep its own data.
+   * Interacts with: MselDataService.applyAssistantChanges answering late, the data services' loaders.
+   * Data: an apply held back until the input is msel-2.
+   */
   it('loads nothing when an apply answers after another MSEL is opened', async () => {
     const applied = new Subject<MselAssistApplyResult>();
     const { fixture, loaders, user } = await renderAssistant(
