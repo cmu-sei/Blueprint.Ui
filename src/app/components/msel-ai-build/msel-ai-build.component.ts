@@ -17,7 +17,9 @@ import { EMPTY, interval, of } from 'rxjs';
 import {
   catchError,
   distinctUntilChanged,
+  filter,
   map,
+  skip,
   switchMap,
 } from 'rxjs/operators';
 import { MatButton, MatIconButton } from '@angular/material/button';
@@ -79,7 +81,23 @@ export class MselAiBuildComponent {
     () => !!this.builder() && !this.build()?.running,
   );
 
-  readonly visible = computed(() => !!this.build() || !!this.stage());
+  // a build this tab is running, creating or finished shows; a stopped one shows only while the MSEL is not built, since
+  // another tab may have finished it since this one stopped
+  readonly visible = computed(() => {
+    const build = this.build();
+    if (
+      build?.running ||
+      build?.step === 'createFailed' ||
+      build?.step === 'done'
+    ) {
+      return true;
+    }
+    const saved = this.saved();
+    if (saved && !saved.stage) {
+      return false;
+    }
+    return !!this.stage();
+  });
   readonly remaining = computed(() => this.build()?.remaining ?? this.saved());
   readonly left = computed(
     () =>
@@ -129,6 +147,21 @@ export class MselAiBuildComponent {
         this.loadSaved();
       }
     });
+    // another tab that stops building, or finishes, frees the build: what is left is read again, so a build finished
+    // there no longer offers Continue drafting or Discard draft here
+    toObservable(this.builder)
+      .pipe(
+        map((builder) => !!builder),
+        distinctUntilChanged(),
+        filter((building) => !building),
+        skip(1),
+        takeUntilDestroyed(),
+      )
+      .subscribe(() => {
+        if (!this.build()?.running) {
+          this.loadSaved();
+        }
+      });
   }
 
   get stepLabel(): string {
@@ -237,11 +270,27 @@ export class MselAiBuildComponent {
         message: `Delete ${this.mselName() || 'this MSEL'} and everything drafted into it so far?`,
       })
       .afterClosed()
-      .subscribe((confirmed) => {
-        if (confirmed) {
+      .pipe(
+        filter((confirmed) => !!confirmed),
+        // the build may have been finished in another tab since this one stopped: a built MSEL is never discarded here
+        switchMap(() =>
+          // a status that cannot be read deletes nothing
+          this.api
+            .getMselBuildStatus(this.mselId())
+            .pipe(catchError(() => EMPTY)),
+        ),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe({
+        next: (status) => {
+          this.saved.set(status);
+          if (!status?.stage) {
+            this.buildService.dismiss(this.mselId());
+            return;
+          }
           this.buildService.cancel(this.mselId());
           this.discard.emit(this.mselId());
-        }
+        },
       });
   }
 

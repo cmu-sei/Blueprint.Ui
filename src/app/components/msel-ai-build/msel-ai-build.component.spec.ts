@@ -5,7 +5,7 @@ import { SystemPermission } from 'src/app/generated/blueprint.api';
 import { describe, it, expect, vi } from 'vitest';
 import { screen } from '@testing-library/angular';
 import userEvent from '@testing-library/user-event';
-import { BehaviorSubject, of } from 'rxjs';
+import { BehaviorSubject, Observable, of } from 'rxjs';
 import { CrucibleDialogService } from '@cmusei/crucible-common';
 import {
   MselBuildBuilder,
@@ -64,7 +64,9 @@ async function renderBanner(
     cancel: vi.fn(),
     dismiss: vi.fn(),
   };
-  const getMselBuildStatus = vi.fn(() => of(saved));
+  const getMselBuildStatus = vi.fn((): Observable<MselBuildStatus> =>
+    of(saved),
+  );
   const confirm = vi.fn(() => ({ afterClosed: () => of(confirmed) }));
   const discard = vi.fn();
   const rendered = await renderComponent(MselAiBuildComponent, {
@@ -230,6 +232,51 @@ describe('MselAiBuildComponent', () => {
       expect.objectContaining({ title: 'Discard draft' }),
     );
     expect(discard).toHaveBeenCalledWith('msel-1');
+  });
+
+  /**
+   * Verifies: a build another tab finished after this one was taken over no longer offers Continue drafting or Discard
+   * draft here, once that tab frees the build.
+   * Interacts with: MselAiBuildService.builder$, MselBuildService.getMselBuildStatus.
+   * Data: this tab's run was taken over by Grace Hopper, who then finishes the build.
+   */
+  it('hides the banner once another tab finishes the build', async () => {
+    const { builder$, getMselBuildStatus, fixture } = await renderBanner(
+      'Articles',
+      running({ running: false, step: 'takenOver', errors: ['Taken over.'] }),
+    );
+    builder$.next({ userId: 'grace', userName: 'Grace Hopper' });
+    fixture.detectChanges();
+    expect(
+      screen.getByRole('region', { name: 'Drafting with AI' }),
+    ).toBeInTheDocument();
+
+    getMselBuildStatus.mockReturnValue(of({ mselId: 'msel-1', stage: null }));
+    builder$.next(null);
+    fixture.detectChanges();
+
+    expect(
+      screen.queryByRole('region', { name: 'Drafting with AI' }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Discard draft' }),
+    ).not.toBeInTheDocument();
+  });
+
+  /**
+   * Verifies: Discard draft deletes nothing when the build was finished in another tab after this one stopped.
+   * Interacts with: CrucibleDialogService.confirm, MselBuildService.getMselBuildStatus, the discard output.
+   * Data: a stopped draft whose status, read again after the confirm, says the MSEL is built.
+   */
+  it('does not discard a MSEL another tab finished', async () => {
+    const { getMselBuildStatus, discard, buildService, user } =
+      await renderBanner('Articles', undefined);
+    getMselBuildStatus.mockReturnValue(of({ mselId: 'msel-1', stage: null }));
+
+    await user.click(screen.getByRole('button', { name: 'Discard draft' }));
+
+    expect(discard).not.toHaveBeenCalled();
+    expect(buildService.cancel).not.toHaveBeenCalled();
   });
 
   /**
