@@ -55,7 +55,7 @@ const USAGE: AiUsageSummary = {
 };
 
 async function renderUsage(
-  answer: () => any,
+  answer: (...args: string[]) => unknown,
   permissions: 'ViewAiCosts'[] = ['ViewAiCosts'],
 ) {
   const getMselAiUsage = vi.fn(answer);
@@ -310,6 +310,41 @@ describe('AiUsageComponent', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  /**
+   * Verifies: when the Info page switches MSEL, the previous MSEL's numbers go at once and its late answer is not shown.
+   * Interacts with: AiUsageService.getMselAiUsage (msel-1 answers after msel-2 is asked for).
+   * Data: USAGE for msel-1, held back; msel-2 with no calls.
+   */
+  it('shows nothing of the previous MSEL after a switch', async () => {
+    const answers: Record<string, Subject<AiUsageSummary>> = {
+      'msel-1': new Subject<AiUsageSummary>(),
+      'msel-2': new Subject<AiUsageSummary>(),
+    };
+    let answer: (id: string) => unknown = () => of(USAGE);
+    const { fixture } = await renderUsage((id) => answer(id));
+    expect(
+      screen.getByRole('heading', { name: 'AI usage' }),
+    ).toBeInTheDocument();
+    answer = (id) => answers[id];
+
+    fixture.componentRef.setInput('mselId', 'msel-2');
+    fixture.detectChanges();
+    expect(
+      screen.queryByRole('heading', { name: 'AI usage' }),
+    ).not.toBeInTheDocument();
+
+    fixture.componentRef.setInput('mselId', 'msel-1');
+    fixture.detectChanges();
+    fixture.componentRef.setInput('mselId', 'msel-2');
+    fixture.detectChanges();
+    answers['msel-1'].next(USAGE);
+    fixture.detectChanges();
+
+    expect(
+      screen.queryByRole('heading', { name: 'AI usage' }),
+    ).not.toBeInTheDocument();
   });
 
   /**

@@ -5,6 +5,7 @@
 import { Component, DestroyRef, effect, inject, input } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { DecimalPipe } from '@angular/common';
+import { Subscription } from 'rxjs';
 import { debounceTime, filter, take } from 'rxjs/operators';
 import { SignalRService } from 'src/app/services/signalr.service';
 import {
@@ -78,18 +79,33 @@ export class AiUsageComponent {
       .subscribe(() => this.load(this.mselId()));
   }
 
+  // the read in flight; a newer one, or one for another MSEL, replaces it, so a late answer never shows over it
+  private loading?: Subscription;
+
   private load(mselId: string) {
-    this.aiUsageService
+    this.loading?.unsubscribe();
+    // another MSEL's numbers are not shown while this one's are read
+    if (this.usage && this.usage.mselId !== mselId) {
+      this.usage = undefined;
+    }
+    this.loading = this.aiUsageService
       .getMselAiUsage(mselId)
       .pipe(take(1))
       .subscribe({
         // counts can arrive as strings, so each is read as a number before the panel tests or words it
         next: (usage) => {
+          if (mselId !== this.mselId()) {
+            return;
+          }
           const read = usage ? asNumbers(usage) : undefined;
           this.usage = read?.calls > 0 ? read : undefined;
         },
         // usage is extra information; without it the page is the same
-        error: () => (this.usage = undefined),
+        error: () => {
+          if (mselId === this.mselId()) {
+            this.usage = undefined;
+          }
+        },
       });
   }
 

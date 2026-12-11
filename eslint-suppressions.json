@@ -706,11 +706,6 @@
       "count": 1
     }
   },
-  "src/app/components/ai-usage/ai-usage.component.spec.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    }
-  },
   "src/app/components/assessor-page/assessor-page.component.spec.ts": {
     "@typescript-eslint/no-unsafe-return": {
       "count": 1
