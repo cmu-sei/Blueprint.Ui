@@ -964,6 +964,19 @@ export class AssessorViewComponent
   reportImageUrl: string | null = null;
   printedAt: Date | null = null;
 
+  /**
+   * Whether a key was pressed on the row itself rather than on a control inside it, such as a checkbox or a field,
+   * which keeps its own Enter and Space. Takes the key, so the page doesn't scroll on Space. The template answers null
+   * rather than false otherwise, since Angular takes a key whose handler returns false.
+   */
+  rowKey(event: Event): boolean {
+    if (event.target !== event.currentTarget) {
+      return false;
+    }
+    event.preventDefault();
+    return true;
+  }
+
   toggleEvent(eventId: string) {
     if (this.sections.toggleEvent(eventId)) {
       this.eventsOpened([eventId]);

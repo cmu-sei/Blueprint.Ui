@@ -306,9 +306,11 @@ Released under a MIT (SEI)-style license. See LICENSE.md in the project root for
               [attr.aria-expanded]="
                 expandable ? sections.eventIds.has(row.event.id) : null
               "
-              (keydown.enter)="toggleEventRow(row.event)"
+              (keydown.enter)="
+                rowKey($event) ? toggleEventRow(row.event) : null
+              "
               (keydown.space)="
-                toggleEventRow(row.event); $event.preventDefault()
+                rowKey($event) ? toggleEventRow(row.event) : null
               "
             >
               <td class="row-num-col">{{ eventNumber(row.event.id) }}</td>

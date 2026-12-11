@@ -103,10 +103,31 @@ export class FacilitatorAutomationPanelComponent {
     return names.length > 0 ? names.join(', ') : '—';
   }
 
-  /** The newest result's output, or why the run ended without one. */
-  output(run: AutomationRun | undefined): string {
-    const result = run?.results?.[0];
-    return result?.actualOutput || run?.statusDetail || '';
+  /**
+   * Every result's output, each labelled with its VM and iteration when the run has several, or why the run ended
+   * without any.
+   */
+  outputs(run: AutomationRun | undefined): string[] {
+    const results = [...(run?.results ?? [])].sort(
+      (a, b) =>
+        (a.iteration ?? 0) - (b.iteration ?? 0) ||
+        (a.vmName ?? '').localeCompare(b.vmName ?? ''),
+    );
+    const withOutput = results.filter((r) => !!r.actualOutput);
+    if (withOutput.length === 0) {
+      return run?.statusDetail ? [run.statusDetail] : [];
+    }
+    const byVm = new Set(results.map((r) => r.vmName)).size > 1;
+    const byIteration = new Set(results.map((r) => r.iteration)).size > 1;
+    return withOutput.map((r) => {
+      const label = [
+        byVm ? r.vmName : '',
+        byIteration ? `iteration ${r.iteration}` : '',
+      ]
+        .filter((part) => !!part)
+        .join(', ');
+      return label ? `${label}: ${r.actualOutput}` : r.actualOutput;
+    });
   }
 
   isRunning(run: AutomationRun | undefined): boolean {

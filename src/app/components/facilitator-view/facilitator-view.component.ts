@@ -581,10 +581,11 @@ export class FacilitatorViewComponent implements ScenarioEventView {
       .map((e) => e.id);
   }
 
-  /** Whether a move, or one of its groups, has automation tasks. */
+  /** Whether a move, or one of its groups, has tasks its start would offer to run: enabled manual ones. */
   private hasTasks(moveNumber: number, groupNumber?: number): boolean {
-    return this.eventIdsOf(moveNumber, groupNumber).some(
-      (id) => (this.tasksByEvent.get(id)?.length ?? 0) > 0,
+    return (
+      manualTasksOf(this.eventIdsOf(moveNumber, groupNumber), this.tasksByEvent)
+        .length > 0
     );
   }
 
@@ -607,12 +608,14 @@ export class FacilitatorViewComponent implements ScenarioEventView {
   }
 
   /**
-   * A group after the first offers Start when starting it moves Gallery or it has tasks to run; a group start leaves
-   * CITE alone. Group 0 has none: Start Move starts it.
+   * A group after the first in the current move offers Start when starting it moves Gallery or it has tasks to run; a
+   * group start leaves CITE alone. Group 0 has none: Start Move starts it. A later move's groups wait for its Start
+   * Move, so a group start can't skip the move's CITE change and group 0.
    */
   canStartGroup(row: MselSectionRow): boolean {
     return (
       +row.groupNumber !== 0 &&
+      this.moveStateOf(row.moveNumber) === 'current' &&
       (this.hasGallery || this.hasTasks(row.moveNumber, row.groupNumber))
     );
   }
@@ -708,6 +711,19 @@ export class FacilitatorViewComponent implements ScenarioEventView {
 
   toggleEvent(eventId: string) {
     this.sections.toggleEvent(eventId);
+  }
+
+  /**
+   * Whether a key was pressed on the row itself rather than on a control inside it, such as a checkbox or a field,
+   * which keeps its own Enter and Space. Takes the key, so the page doesn't scroll on Space. The template answers null
+   * rather than false otherwise, since Angular takes a key whose handler returns false.
+   */
+  rowKey(event: Event): boolean {
+    if (event.target !== event.currentTarget) {
+      return false;
+    }
+    event.preventDefault();
+    return true;
   }
 
   /** A click on an event's row opens or closes its tasks, as its arrow does; an event without tasks does not open. */

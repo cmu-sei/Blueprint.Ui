@@ -91,8 +91,10 @@ Released under a MIT (SEI)-style license. See LICENSE.md in the project root for
             <td>{{ source(run) }} · {{ who(run) }}</td>
             <td>{{ vms(run) }}</td>
             <td>{{ ran }}</td>
-            <td class="panel-output" [title]="output(run)">
-              {{ output(run) }}
+            <td class="panel-output">
+              @for (line of outputs(run); track $index) {
+                <div [title]="line">{{ line }}</div>
+              }
             </td>
             @if (hasScores()) {
               <td>

@@ -2586,6 +2586,36 @@ describe('AssessorViewComponent', () => {
     const assessTeam = () =>
       screen.getByRole('combobox', { name: 'Assess Team' });
 
+    /**
+     * Verifies: Space and Enter on an event's row open and close it, and a key pressed on something inside the row, such
+     * as a checkbox, is left to that control.
+     * Interacts with: rowKey, toggleEvent (keydown on the row).
+     * Data: Move 1 opened; its event se-1.
+     */
+    it('opens an event by its keys and leaves keys inside the row to their controls', async () => {
+      const { fixture } = await renderAssessorView(ASSESSABLE);
+      const user = await openMove(fixture);
+      const row = eventRow(fixture);
+
+      row.focus();
+      await user.keyboard(' ');
+      fixture.detectChanges();
+      expect(row).toHaveAttribute('aria-expanded', 'true');
+      await user.keyboard('{Enter}');
+      fixture.detectChanges();
+      expect(row).toHaveAttribute('aria-expanded', 'false');
+
+      const inside = new KeyboardEvent('keydown', {
+        key: ' ',
+        bubbles: true,
+        cancelable: true,
+      });
+      row.querySelector('td').dispatchEvent(inside);
+      fixture.detectChanges();
+      expect(inside.defaultPrevented).toBe(false);
+      expect(row).toHaveAttribute('aria-expanded', 'false');
+    });
+
     describe('Assess Team', () => {
       /**
        * Verifies: a Team filter of exactly one team, set before the move is opened, is preselected in Assess Team.

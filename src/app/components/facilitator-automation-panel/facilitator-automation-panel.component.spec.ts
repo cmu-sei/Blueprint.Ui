@@ -198,6 +198,55 @@ describe('FacilitatorAutomationPanelComponent', () => {
   });
 
   /**
+   * Verifies: a run on several VMs, or of several iterations, shows every result's output, each named for its VM and
+   * iteration, in iteration then VM order; a run that ended with no output says why.
+   * Interacts with: outputs.
+   * Data: t-2 ran twice on web-01 and web-02, the results out of order; t-1's run expired with no output.
+   */
+  it("shows every result's output", async () => {
+    const result = (id: string, iteration: number, vmName: string) => ({
+      id,
+      iteration,
+      vmName,
+      actualOutput: `${vmName} #${iteration}`,
+    });
+    await renderPanel(true, new Map(), TASKS, [
+      {
+        id: 'r-1',
+        automationTaskId: 't-1',
+        mselRunId: 'dep-1',
+        status: AutomationStatus.Expired,
+        statusDetail: 'The task expired.',
+        results: [{ id: 'res-x', vmName: 'web-01' }],
+      },
+      {
+        id: 'r-2',
+        automationTaskId: 't-2',
+        mselRunId: 'dep-1',
+        status: AutomationStatus.Failed,
+        results: [
+          result('res-4', 2, 'web-02'),
+          result('res-1', 1, 'web-01'),
+          result('res-3', 2, 'web-01'),
+          result('res-2', 1, 'web-02'),
+        ],
+      },
+    ]);
+
+    const lines = (text: string) =>
+      Array.from(screen.getByText(text).closest('td').children, (line) =>
+        line.textContent.trim(),
+      );
+    expect(lines('web-01, iteration 1: web-01 #1')).toEqual([
+      'web-01, iteration 1: web-01 #1',
+      'web-02, iteration 1: web-02 #1',
+      'web-01, iteration 2: web-01 #2',
+      'web-02, iteration 2: web-02 #2',
+    ]);
+    expect(lines('The task expired.')).toEqual(['The task expired.']);
+  });
+
+  /**
    * Verifies: a refused run is said in the panel.
    * Interacts with: AutomationService.runAutomationTask (stub), errorMessage.
    * Data: the API refuses t-3.

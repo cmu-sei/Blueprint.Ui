@@ -123,6 +123,7 @@ project root for license information or contact permission@sei.cmu.edu for full 
                           [(ngModel)]="filterString"
                           (ngModelChange)="filterChange.next($event)"
                           placeholder="Search"
+                          aria-label="Search"
                         />
                         @if (filterString) {
                           <button
@@ -248,9 +249,11 @@ project root for license information or contact permission@sei.cmu.edu for full 
                   (click)="toggleMoveExpand(row.moveNumber)"
                   tabindex="0"
                   [attr.aria-expanded]="expandedMoveNumbers.has(row.moveNumber)"
-                  (keydown.enter)="toggleMoveExpand(row.moveNumber)"
+                  (keydown.enter)="
+                    rowKey($event) ? toggleMoveExpand(row.moveNumber) : null
+                  "
                   (keydown.space)="
-                    toggleMoveExpand(row.moveNumber); $event.preventDefault()
+                    rowKey($event) ? toggleMoveExpand(row.moveNumber) : null
                   "
                   style="cursor: pointer"
                 >
@@ -311,9 +314,11 @@ project root for license information or contact permission@sei.cmu.edu for full 
                   (click)="toggleGroupExpand(row.groupKey)"
                   tabindex="0"
                   [attr.aria-expanded]="expandedGroupKeys.has(row.groupKey)"
-                  (keydown.enter)="toggleGroupExpand(row.groupKey)"
+                  (keydown.enter)="
+                    rowKey($event) ? toggleGroupExpand(row.groupKey) : null
+                  "
                   (keydown.space)="
-                    toggleGroupExpand(row.groupKey); $event.preventDefault()
+                    rowKey($event) ? toggleGroupExpand(row.groupKey) : null
                   "
                   style="cursor: pointer"
                 >
@@ -372,9 +377,11 @@ project root for license information or contact permission@sei.cmu.edu for full 
                   (click)="toggleEvent(row.event.id)"
                   tabindex="0"
                   [attr.aria-expanded]="expandedEventIds.has(row.event.id)"
-                  (keydown.enter)="toggleEvent(row.event.id)"
+                  (keydown.enter)="
+                    rowKey($event) ? toggleEvent(row.event.id) : null
+                  "
                   (keydown.space)="
-                    toggleEvent(row.event.id); $event.preventDefault()
+                    rowKey($event) ? toggleEvent(row.event.id) : null
                   "
                   style="cursor: pointer"
                 >

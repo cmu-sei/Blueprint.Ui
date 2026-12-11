@@ -22,7 +22,8 @@
   }
 }
 
-.panel-output {
+// one line per result, each cut short; its title holds the whole output
+.panel-output > div {
   max-width: 320px;
   overflow: hidden;
   text-overflow: ellipsis;

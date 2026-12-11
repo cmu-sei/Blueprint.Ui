@@ -399,11 +399,12 @@ describe('FacilitatorViewComponent', () => {
   });
 
   /**
-   * Verifies: before the exercise starts, a move or group offers Start only when starting it does something: moves CITE
-   * (moves only) or Gallery, or runs tasks. Group 0 never has its own: Start Move starts it.
+   * Verifies: before the exercise starts, a move offers Start only when starting it does something: moves CITE or
+   * Gallery, or offers enabled manual tasks to run. A group waits for its move to start, and group 0 never has its own:
+   * Start Move starts it.
    * Interacts with: canStartMove, canStartGroup, msel.useCite/useGallery.
-   * Data: no move started; move 0 has no events; move 1 group 0 has Phishing wave's task, and group 1 only Quiet hour,
-   * with none.
+   * Data: no move started; move 0 has no events; move 1 group 0 has Phishing wave's task, which runs at event time,
+   * and group 1 only Quiet hour, with none; move 2 has two manual tasks.
    */
   describe('offers Start only when there is something to do', () => {
     const startButtons = () =>
@@ -411,17 +412,17 @@ describe('FacilitatorViewComponent', () => {
         .queryAllByRole('button', { name: /^Start (Move|Group) \d+$/ })
         .map((b) => b.textContent?.trim());
 
-    it('without CITE or Gallery, only for the moves and groups with tasks', async () => {
+    it('without CITE or Gallery, only for the moves with manual tasks', async () => {
       await renderView({
         msel: { ...NOT_STARTED.msel, useGallery: false },
         execution: NOT_STARTED.execution,
       });
 
       expect(screen.getByText('Quiet hour')).toBeInTheDocument();
-      expect(startButtons()).toEqual(['Start Move 1', 'Start Move 2']);
+      expect(startButtons()).toEqual(['Start Move 2']);
     });
 
-    it('with Gallery, for every move and group', async () => {
+    it('with Gallery, for every move, and for no group before its move starts', async () => {
       await renderView({
         msel: { ...NOT_STARTED.msel, useGallery: true },
         execution: NOT_STARTED.execution,
@@ -430,7 +431,6 @@ describe('FacilitatorViewComponent', () => {
       expect(startButtons()).toEqual([
         'Start Move 0',
         'Start Move 1',
-        'Start Group 1',
         'Start Move 2',
       ]);
     });
@@ -455,8 +455,9 @@ describe('FacilitatorViewComponent', () => {
   });
 
   /**
-   * Verifies: every event starts closed; an event with tasks opens to its tasks by a click on its row or by Enter once
-   * it has the focus, and Expand All and Collapse All open and close them all; an event without tasks does not open.
+   * Verifies: every event starts closed; an event with tasks opens to its tasks by a click on its row or by Enter or
+   * Space once it has the focus, but not by a key pressed inside it; Expand All and Collapse All open and close them
+   * all; an event without tasks does not open.
    * Interacts with: toggleEventRow, expandAll/collapseAll, the automation panel.
    * Data: Phishing wave (se-1) with t-1, whose run failed; Quiet hour (se-2) with no tasks.
    */
@@ -475,6 +476,18 @@ describe('FacilitatorViewComponent', () => {
     expect(screen.getByText('1. Snapshot web-01')).toBeInTheDocument();
     await user.keyboard('{Enter}');
     expect(screen.queryByText('1. Snapshot web-01')).not.toBeInTheDocument();
+    await user.keyboard(' ');
+    expect(phishing).toHaveAttribute('aria-expanded', 'true');
+    // a key pressed inside the row, as on a button of its tasks, is that control's own
+    const inside = new KeyboardEvent('keydown', {
+      key: ' ',
+      bubbles: true,
+      cancelable: true,
+    });
+    within(phishing).getAllByRole('cell')[1].dispatchEvent(inside);
+    expect(inside.defaultPrevented).toBe(false);
+    expect(phishing).toHaveAttribute('aria-expanded', 'true');
+    await user.keyboard('{Enter}');
 
     await user.click(rowOf('Quiet hour'));
     // no panel opens under it: the next row is move 2's
@@ -578,14 +591,7 @@ describe('FacilitatorViewComponent', () => {
     ]);
   });
 
-  /**
-   * Verifies: Start Move starts the move's group 0, so it offers only that group's manual tasks; a later group's wait
-   * for its own Start Group.
-   * Interacts with: openAdvance, the advance dialog data.
-   * Data: no move started; move 1's group 0 (Phishing wave) gains the manual task Brief, and its group 1 (Quiet hour)
-   * Collect logs.
-   */
-  it("offers only group 0's manual tasks when starting a move", async () => {
+  describe("offers each start its own group's manual tasks", () => {
     const manual = (id: string, scenarioEventId: string, name: string) => ({
       id,
       mselId: 'msel-1',
@@ -595,30 +601,51 @@ describe('FacilitatorViewComponent', () => {
       enabled: true,
       triggerCondition: AutomationTrigger.Manual,
     });
-    const { open } = await renderView({
-      ...NOT_STARTED,
-      tasks: [
-        ...TASKS,
-        manual('t-4', 'se-1', 'Brief'),
-        manual('t-5', 'se-2', 'Collect logs'),
-      ],
-    });
-    const user = userEvent.setup();
-    const offered = (call: number) =>
-      (open.mock.calls[call] as [unknown, { data: MselAdvanceDialogData }])[1]
+    // move 1's group 0 (Phishing wave) gains the manual task Brief, and its group 1 (Quiet hour) Collect logs
+    const TASKS_BY_GROUP = [
+      ...TASKS,
+      manual('t-4', 'se-1', 'Brief'),
+      manual('t-5', 'se-2', 'Collect logs'),
+    ];
+    const offered = (open: { mock: { calls: unknown[][] } }) =>
+      (open.mock.calls[0] as [unknown, { data: MselAdvanceDialogData }])[1]
         .data;
 
-    await user.click(screen.getByRole('button', { name: 'Start Move 1' }));
-    expect(offered(0).groupNumber).toBeUndefined();
-    expect(offered(0).tasks.map((t) => t.label)).toEqual([
-      'Event 1 › 2. Brief',
-    ]);
+    /**
+     * Verifies: Start Move starts the move's group 0, so it offers only that group's manual tasks; a later group's wait
+     * for its own Start Group.
+     * Interacts with: openAdvance, the advance dialog data.
+     * Data: no move started; TASKS_BY_GROUP.
+     */
+    it("Start Move, group 0's", async () => {
+      const { open } = await renderView({
+        ...NOT_STARTED,
+        tasks: TASKS_BY_GROUP,
+      });
+      const user = userEvent.setup();
 
-    await user.click(screen.getByRole('button', { name: 'Start Group 1' }));
-    expect(offered(1).groupNumber).toBe(1);
-    expect(offered(1).tasks.map((t) => t.label)).toEqual([
-      'Event 2 › 1. Collect logs',
-    ]);
+      await user.click(screen.getByRole('button', { name: 'Start Move 1' }));
+      expect(offered(open).groupNumber).toBeUndefined();
+      expect(offered(open).tasks.map((t) => t.label)).toEqual([
+        'Event 1 › 2. Brief',
+      ]);
+    });
+
+    /**
+     * Verifies: Start Group, once its move is current, offers the group's own manual tasks.
+     * Interacts with: openAdvance, the advance dialog data.
+     * Data: the exercise at move 1 group 0; TASKS_BY_GROUP.
+     */
+    it("Start Group, the group's", async () => {
+      const { open } = await renderView({ tasks: TASKS_BY_GROUP });
+      const user = userEvent.setup();
+
+      await user.click(screen.getByRole('button', { name: 'Start Group 1' }));
+      expect(offered(open).groupNumber).toBe(1);
+      expect(offered(open).tasks.map((t) => t.label)).toEqual([
+        'Event 2 › 1. Collect logs',
+      ]);
+    });
   });
 
   /**
