@@ -1096,6 +1096,48 @@
       "count": 2
     }
   },
+  "src/app/components/data-value-draft-dialog/data-value-draft-dialog.component.spec.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unsafe-assignment": {
+      "count": 3
+    },
+    "@typescript-eslint/require-await": {
+      "count": 6
+    }
+  },
+  "src/app/components/data-value-draft-dialog/data-value-draft-dialog.component.ts": {
+    "@angular-eslint/prefer-inject": {
+      "count": 3
+    },
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    },
+    "@typescript-eslint/no-floating-promises": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unsafe-assignment": {
+      "count": 2
+    },
+    "@typescript-eslint/no-unsafe-call": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unsafe-member-access": {
+      "count": 5
+    },
+    "@typescript-eslint/no-unsafe-return": {
+      "count": 2
+    }
+  },
+  "src/app/components/data-value-draft-dialog/fit-width.directive.ts": {
+    "@angular-eslint/prefer-inject": {
+      "count": 1
+    },
+    "@angular-eslint/prefer-signals": {
+      "count": 1
+    }
+  },
   "src/app/components/data-value/data-value.component.html": {
     "@angular-eslint/template/click-events-have-key-events": {
       "count": 1
@@ -1171,7 +1213,7 @@
   },
   "src/app/components/home-app/home-app.component.spec.ts": {
     "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 12
+      "count": 5
     },
     "@typescript-eslint/no-unsafe-return": {
       "count": 1
@@ -1513,6 +1555,33 @@
       "count": 1
     }
   },
+  "src/app/components/msel-ai-build/msel-ai-build.component.ts": {
+    "@typescript-eslint/prefer-optional-chain": {
+      "count": 1
+    }
+  },
+  "src/app/components/msel-assistant/msel-assistant.component.spec.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    },
+    "@typescript-eslint/require-await": {
+      "count": 1
+    }
+  },
+  "src/app/components/msel-assistant/msel-assistant.component.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unsafe-assignment": {
+      "count": 2
+    },
+    "@typescript-eslint/no-unsafe-member-access": {
+      "count": 4
+    },
+    "@typescript-eslint/no-unsafe-return": {
+      "count": 2
+    }
+  },
   "src/app/components/msel-competencies/msel-competencies.component.html": {
     "@angular-eslint/template/click-events-have-key-events": {
       "count": 2
@@ -1587,6 +1656,11 @@
     },
     "@typescript-eslint/no-wrapper-object-types": {
       "count": 1
+    }
+  },
+  "src/app/components/msel-draft-dialog/msel-draft-dialog.component.spec.ts": {
+    "@typescript-eslint/no-unsafe-assignment": {
+      "count": 11
     }
   },
   "src/app/components/msel-import-dialog/msel-import-dialog.component.ts": {
@@ -1678,9 +1752,6 @@
     "@angular-eslint/prefer-signals": {
       "count": 1
     },
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 1
-    },
     "@typescript-eslint/no-deprecated": {
       "count": 2
     },
@@ -1715,6 +1786,23 @@
   "src/app/components/msel-networks/msel-networks.component.ts": {
     "@typescript-eslint/no-deprecated": {
       "count": 8
+    }
+  },
+  "src/app/components/msel-page-draft-dialog/msel-page-draft-dialog.component.ts": {
+    "@typescript-eslint/no-unsafe-argument": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unsafe-assignment": {
+      "count": 2
+    },
+    "@typescript-eslint/no-unsafe-call": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unsafe-member-access": {
+      "count": 3
+    },
+    "@typescript-eslint/no-unsafe-return": {
+      "count": 2
     }
   },
   "src/app/components/msel-page/msel-page.component.ts": {
@@ -2054,6 +2142,28 @@
     },
     "@typescript-eslint/no-wrapper-object-types": {
       "count": 1
+    }
+  },
+  "src/app/components/profile-writer/profile-writer.component.spec.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    },
+    "@typescript-eslint/require-await": {
+      "count": 1
+    }
+  },
+  "src/app/components/profile-writer/profile-writer.component.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unsafe-assignment": {
+      "count": 2
+    },
+    "@typescript-eslint/no-unsafe-member-access": {
+      "count": 3
+    },
+    "@typescript-eslint/no-unsafe-return": {
+      "count": 2
     }
   },
   "src/app/components/scenario-event-copy-dialog/scenario-event-copy-dialog.component.ts": {
@@ -2962,6 +3072,16 @@
       "count": 1
     }
   },
+  "src/app/data/msel/msel-ai-build.service.spec.ts": {
+    "@typescript-eslint/require-await": {
+      "count": 2
+    }
+  },
+  "src/app/data/msel/msel-ai-build.service.ts": {
+    "@typescript-eslint/no-empty-function": {
+      "count": 3
+    }
+  },
   "src/app/data/msel/msel-data.service.ts": {
     "@typescript-eslint/array-type": {
       "count": 10
@@ -3528,6 +3648,34 @@
       "count": 1
     }
   },
+  "src/app/utilities/media-clip.spec.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 4
+    },
+    "@typescript-eslint/no-unsafe-assignment": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unsafe-member-access": {
+      "count": 3
+    },
+    "@typescript-eslint/no-unsafe-return": {
+      "count": 2
+    },
+    "@typescript-eslint/require-await": {
+      "count": 6
+    }
+  },
+  "src/app/utilities/media-clip.ts": {
+    "@typescript-eslint/no-unsafe-argument": {
+      "count": 2
+    },
+    "@typescript-eslint/no-unsafe-return": {
+      "count": 2
+    },
+    "@typescript-eslint/prefer-optional-chain": {
+      "count": 1
+    }
+  },
   "src/app/utilities/plain-text-pipe.ts": {
     "@typescript-eslint/no-empty-function": {
       "count": 1
@@ -3569,6 +3717,11 @@
     },
     "@typescript-eslint/no-unsafe-return": {
       "count": 1
+    }
+  },
+  "src/app/utilities/svg-to-png.spec.ts": {
+    "@typescript-eslint/require-await": {
+      "count": 4
     }
   },
   "src/environments/environment.prod.ts": {

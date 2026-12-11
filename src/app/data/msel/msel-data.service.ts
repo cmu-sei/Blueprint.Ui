@@ -17,6 +17,15 @@ import {
   MselItemStatus,
   Move,
   Msel,
+  AudioDraftAvailability,
+  AudioDraftRequest,
+  AudioDraftResult,
+  DataValueDraftRequest,
+  DataValueDraftResult,
+  PageDraftRequest,
+  PageDraftResult,
+  MoveDraftRequest,
+  MoveDraftResult,
   MselImportResult,
   MselRole,
   MselService,
@@ -25,6 +34,12 @@ import {
   SteamfitterScenarioStartMode,
   Team,
   UserMselRole,
+  MselAssistApply,
+  ProfileDraftRequest,
+  ProfileDraftResult,
+  MselAssistApplyResult,
+  MselAssistRequest,
+  MselAssistResult,
 } from 'src/app/generated/blueprint.api';
 import { map, shareReplay, take, tap } from 'rxjs/operators';
 import { BehaviorSubject, Observable, Subject, combineLatest } from 'rxjs';
@@ -51,6 +66,7 @@ export class MselPlus implements Msel {
   useCite?: boolean;
   citeEvaluationId?: string;
   citeScoringModelId?: string;
+  hasScoringModel?: boolean;
   articleMarking?: string;
   articleMarkingText?: string;
   useSteamfitter?: boolean;
@@ -196,6 +212,11 @@ export class MselPlus implements Msel {
   providedIn: 'root',
 })
 export class MselDataService {
+  // a MSEL whose authored scoring model was changed outside its editors, by a build or by Ask AI, so the tabs that show it
+  // load it again; they otherwise load it only when the MSEL changes
+  readonly scoringModelChanged$ = new Subject<string>();
+  // a MSEL's networks and hosts were changed outside the Networks tab, as by Ask AI, so the tab loads them again
+  readonly rangeChanged$ = new Subject<string>();
   private mselStore = inject(MselStore);
   private mselQuery = inject(MselQuery);
   private mselService = inject(MselService);
@@ -671,6 +692,61 @@ export class MselDataService {
     );
   }
 
+  // Writing a field saves nothing; the edit dialog keeps the value only if the planner uses it
+  draftDataValue(
+    mselId: string,
+    request: DataValueDraftRequest,
+  ): Observable<DataValueDraftResult> {
+    return this.mselService.draftDataValue(mselId, request);
+  }
+
+  // a MSEL page written with AI; nothing is saved until the planner saves the page
+  draftPage(
+    mselId: string,
+    request: PageDraftRequest,
+  ): Observable<PageDraftResult> {
+    return this.mselService.draftMselPage(mselId, request);
+  }
+
+  // an inject voiced: its article read aloud, or a voicemail, call, broadcast or reel written with AI. Nothing is saved;
+  // the browser makes the audio or video from the voiced lines
+  draftAudio(
+    mselId: string,
+    request: AudioDraftRequest,
+  ): Observable<AudioDraftResult> {
+    return this.mselService.draftAudio(mselId, request);
+  }
+
+  // whether this server can voice the MSEL's injects, and write their scripts
+  getAudioDraftAvailability(
+    mselId: string,
+  ): Observable<AudioDraftAvailability> {
+    return this.mselService.getAudioDraftAvailability(mselId);
+  }
+
+  // a move's situation briefing written with AI; nothing is saved until the planner saves the move
+  draftMoveSituation(
+    mselId: string,
+    request: MoveDraftRequest,
+  ): Observable<MoveDraftResult> {
+    return this.mselService.draftMoveSituation(mselId, request);
+  }
+
+  // Errors are left to the caller, which shows them in the Ask AI panel
+  askAssistant(
+    mselId: string,
+    request: MselAssistRequest,
+  ): Observable<MselAssistResult> {
+    return this.mselService.askMselAssistant(mselId, request);
+  }
+
+  applyAssistantChanges(
+    mselId: string,
+    apply: MselAssistApply,
+  ): Observable<MselAssistApplyResult> {
+    return this.mselService.applyMselAssistantChanges(mselId, apply);
+  }
+
   // Errors are left to the caller, which shows them in the import dialog
   importJson(file: File): Observable<MselImportResult> {
     return this.mselService
@@ -678,6 +754,10 @@ export class MselDataService {
       .pipe(
         tap((result) => this.mselStore.upsert(result.msel.id, result.msel)),
       );
+  }
+
+  draftProfile(request: ProfileDraftRequest): Observable<ProfileDraftResult> {
+    return this.mselService.draftProfile(request);
   }
 
   setPageEvent(pageEvent: PageEvent) {

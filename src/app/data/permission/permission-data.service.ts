@@ -63,7 +63,20 @@ export class PermissionDataService {
     ].some((permission) => this.hasPermission(permission));
   }
 
+  // AI calls cost money and send the MSEL's content to an outside model, so they are a permission of their own
+  canUseAi() {
+    return this.hasPermission(SystemPermission.UseAi);
+  }
+
+  // without it the AI usage table has no dollar estimates
+  canViewAiCosts() {
+    return this.hasPermission(SystemPermission.ViewAiCosts);
+  }
+
+  // ViewAiCosts only adds dollar estimates to the AI usage tables; it opens no section of the Administration page
   canViewAdministration() {
-    return this._permissions.some((y) => y.startsWith('View'));
+    return this._permissions.some(
+      (y) => y.startsWith('View') && y !== SystemPermission.ViewAiCosts,
+    );
   }
 }

@@ -447,8 +447,8 @@ describe('MselScoringModelComponent', () => {
   });
 
   /**
-   * Verifies: Discard puts the saved model back without saving, and nothing is reported.
-   * Interacts with: discard, MselScoringModelService.replaceMselScoringModel (stub), scoringModelChange.
+   * Verifies: Discard puts the saved model back without saving, reports no change, and tells the tab the edits are gone.
+   * Interacts with: discard, MselScoringModelService.replaceMselScoringModel (stub), scoringModelChange, discarded.
    * Data: AUTHORED; the description cleared before Discard.
    */
   it('discards the edits without saving', async () => {
@@ -456,11 +456,14 @@ describe('MselScoringModelComponent', () => {
       scoringModel: AUTHORED,
     });
     const user = userEvent.setup();
+    const discarded = vi.fn();
+    fixture.componentInstance.discarded.subscribe(discarded);
 
     await user.clear(screen.getByLabelText('Scoring Model Description'));
     fixture.detectChanges();
     expect(save()).toBeDisabled();
     await user.click(discard());
+    expect(discarded).toHaveBeenCalledTimes(1);
     fixture.detectChanges();
 
     expect(screen.getByLabelText('Scoring Model Description')).toHaveValue(

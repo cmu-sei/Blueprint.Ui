@@ -1,6 +1,7 @@
 // Copyright 2022 Carnegie Mellon University. All Rights Reserved.
 // Released under a MIT (SEI)-style license. See LICENSE.md in the
 // project root for license information.
+import { AiUsageComponent } from '../ai-usage/ai-usage.component';
 import { CdkTextareaAutosize } from '@angular/cdk/text-field';
 import {
   ChangeDetectorRef,
@@ -45,6 +46,15 @@ import {
   isPipelineStatus,
 } from 'src/app/utilities/msel-permissions';
 import { MselImageDataService } from 'src/app/data/msel/msel-image-data.service';
+import {
+  MselImageDialogComponent,
+  MselImageDialogData,
+  MselImageDialogResult,
+} from '../msel-image-dialog/msel-image-dialog.component';
+import {
+  MselPageDraftDialogComponent,
+  MselPageDraftDialogData,
+} from '../msel-page-draft-dialog/msel-page-draft-dialog.component';
 import { ErrorService } from 'src/app/services/error/error.service';
 import { SystemMessageService } from 'src/app/services/system-message/system-message.service';
 import { MatMenuTrigger, MatMenu, MatMenuItem } from '@angular/material/menu';
@@ -136,6 +146,7 @@ import { reloadOnReconnect } from 'src/app/services/hub-reconnect.service';
   templateUrl: './msel-info.component.html',
   styleUrls: ['./msel-info.component.scss'],
   imports: [
+    AiUsageComponent,
     MarkingBannerComponent,
     IntegrationStatusComponent,
     MatTabGroup,
@@ -202,6 +213,11 @@ export class MselInfoComponent implements OnDestroy, OnInit {
   );
   private dialog = inject(MatDialog);
   private permissionDataService = inject(PermissionDataService);
+
+  // AI is a permission of its own, on top of editing
+  canUseAi(): boolean {
+    return this.permissionDataService.canUseAi();
+  }
   private changeDetectorRef = inject(ChangeDetectorRef);
   private activatedRoute = inject(ActivatedRoute);
   private settingsService = inject(ComnSettingsService);
@@ -340,6 +356,14 @@ export class MselInfoComponent implements OnDestroy, OnInit {
       }
     });
     // subscribe to the active MSEL
+    // a build or Ask AI that authored the scoring model
+    this.mselDataService.scoringModelChanged$
+      .pipe(takeUntil(this.unsubscribe$))
+      .subscribe((mselId) => {
+        if (mselId === this.msel.id) {
+          this.loadAuthoredScoringModel(mselId);
+        }
+      });
     (this.mselQuery.selectActive() as Observable<MselPlus>)
       .pipe(takeUntil(this.unsubscribe$))
       .subscribe((msel) => {
@@ -737,6 +761,50 @@ export class MselInfoComponent implements OnDestroy, OnInit {
     });
   }
 
+  // the page being edited, written with AI from the MSEL; what the planner uses goes into the edit, which they still save
+  writePageWithAi() {
+    const page = this.changedMselPage;
+    this.dialog
+      .open<MselPageDraftDialogComponent, MselPageDraftDialogData, string>(
+        MselPageDraftDialogComponent,
+        {
+          // the current page and the proposed one sit side by side
+          width: '95vw',
+          maxWidth: '1600px',
+          data: {
+            mselId: this.msel.id,
+            pageId: page.id,
+            name: page.name,
+            content: page.content ?? '',
+          },
+        },
+      )
+      .afterClosed()
+      .subscribe((html) => {
+        if (html) {
+          this.changedMselPage.content = html;
+          this.changeDetectorRef.markForCheck();
+        }
+      });
+  }
+
+  // the image at full size, since the card preview is small, and the way to ask for a new one
+  viewMselImage() {
+    const data: MselImageDialogData = {
+      mselId: this.msel.id,
+      url: this.mselImageUrl,
+      name: this.msel.name,
+      // making a picture is an AI call, so it needs UseAi as well as the right to set the image
+      canGenerate: this.canSetMselImage() && this.canUseAi(),
+    };
+    // the dialog makes, shows and saves a new picture itself; a kept one reaches the card through the MSEL's store
+    this.dialog.open<
+      MselImageDialogComponent,
+      MselImageDialogData,
+      MselImageDialogResult
+    >(MselImageDialogComponent, { data, maxWidth: '95vw' });
+  }
+
   removeMselImage() {
     this.isImageBusy = true;
     this.mselImageDataService.deleteImage(this.msel.id).subscribe({
@@ -764,6 +832,14 @@ export class MselInfoComponent implements OnDestroy, OnInit {
           this.changeDetectorRef.markForCheck();
         }
       });
+  }
+
+  // what building the MSEL with AI cost, for its owner and ViewMsels holders, as the API allows
+  canSeeAiUsage(): boolean {
+    return (
+      this.permissionDataService.hasPermission(SystemPermission.ViewMsels) ||
+      this.msel.hasRole(this.loggedInUserId(), '').owner
+    );
   }
 
   canManageMsel(): boolean {
@@ -1211,6 +1287,15 @@ export class MselInfoComponent implements OnDestroy, OnInit {
     }
   }
 
+  // a TLP level and a classification's words mean nothing to the other markings, so a new marking starts without one
+  setMarking(marking: string) {
+    if (marking !== (this.msel.articleMarking || 'None')) {
+      this.msel.articleMarking = marking;
+      this.msel.articleMarkingText = marking === 'Tlp' ? 'CLEAR' : null;
+      this.isChanged = true;
+    }
+  }
+
   hasStartTime(): boolean {
     return this.msel.startTime && this.msel.startTime.valueOf() > 0;
   }
@@ -1222,15 +1307,6 @@ export class MselInfoComponent implements OnDestroy, OnInit {
     this.msel.startTime.setHours(8, 0, 0, 0);
     this.msel.startTime.setDate(this.msel.startTime.getDate() + 1);
     this.startTimeCheck();
-  }
-
-  // a TLP level and a classification's words mean nothing to the other markings, so a new marking starts without one
-  setMarking(marking: string) {
-    if (marking !== (this.msel.articleMarking || 'None')) {
-      this.msel.articleMarking = marking;
-      this.msel.articleMarkingText = marking === 'Tlp' ? 'CLEAR' : null;
-      this.isChanged = true;
-    }
   }
 
   loadAuthoredScoringModel(mselId: string) {
