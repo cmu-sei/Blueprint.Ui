@@ -31,6 +31,7 @@ import {
   MselBuildService,
   MselBuildStatus,
 } from 'src/app/generated/blueprint.api';
+import { HubReconnectService } from 'src/app/services/hub-reconnect.service';
 import { SignalRService } from 'src/app/services/signalr.service';
 import { prepareImages } from 'src/app/utilities/svg-to-png';
 
@@ -80,6 +81,7 @@ export interface MselAiBuild {
 export class MselAiBuildService {
   private api = inject(MselBuildService);
   private signalRService = inject(SignalRService);
+  private hubReconnectService = inject(HubReconnectService);
   private builds = new Map<string, BehaviorSubject<MselAiBuild>>();
   // who is building each MSEL in a browser tab, this one or another; null when no tab is
   private builders = new Map<
@@ -87,8 +89,8 @@ export class MselAiBuildService {
     BehaviorSubject<MselBuildBuilder | null>
   >();
   private runs = new Map<string, Subscription>();
-  // the hub connection each run claimed the build under; a hub that reconnects mid-run has a new connection, and the API
-  // still holds the build for the old one until it times out, so every write of the run keeps to the one it claimed with
+  // the hub connection each run claimed the build under; the API frees a claim as soon as its connection closes, so a hub
+  // that reconnects mid-run claims the build again under its new connection, and the run's writes move to that one
   private connections = new Map<string, string>();
   // a MSEL's id when its build finishes, so its page reloads what the finish added
   readonly finished$ = new Subject<string>();
@@ -133,6 +135,39 @@ export class MselAiBuildService {
         errors: [`${who} building this MSEL. What was written here is saved.`],
       });
     });
+    // a new hub connection: the old one's claim was freed when it closed, so each run here claims its build again, and
+    // stops when another tab took it in between
+    this.hubReconnectService.reconnected$.subscribe(() => this.reclaim());
+  }
+
+  private reclaim() {
+    for (const mselId of [...this.connections.keys()]) {
+      const connectionId = this.signalRService.connectionId;
+      if (
+        !this.isRunning(mselId) ||
+        !connectionId ||
+        connectionId === this.connections.get(mselId)
+      ) {
+        continue;
+      }
+      this.claim(mselId, false).subscribe({
+        error: (err) => {
+          if (!this.isRunning(mselId)) {
+            return;
+          }
+          this.runs.get(mselId)?.unsubscribe();
+          this.runs.delete(mselId);
+          this.connections.delete(mselId);
+          this.patch(mselId, {
+            running: false,
+            step: 'takenOver',
+            errors: [
+              `The connection to Blueprint was lost and this tab could not build the MSEL again: ${errorMessage(err)} What was written here is saved.`,
+            ],
+          });
+        },
+      });
+    }
   }
 
   builder$(mselId: string): Observable<MselBuildBuilder | null> {
@@ -465,12 +500,22 @@ export class MselAiBuildService {
         !html || !png || png === html
           ? of(null)
           : isArticle
-            ? this.api.saveMselArticle(mselId, item.id, connectionId, {
-                html: png,
-              })
-            : this.api.saveMselProfile(mselId, item.id, connectionId, {
-                html: png,
-              }),
+            ? this.api.saveMselArticle(
+                mselId,
+                item.id,
+                this.connectionOf(mselId),
+                {
+                  html: png,
+                },
+              )
+            : this.api.saveMselProfile(
+                mselId,
+                item.id,
+                this.connectionOf(mselId),
+                {
+                  html: png,
+                },
+              ),
       ),
     );
   }

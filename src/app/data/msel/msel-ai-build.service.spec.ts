@@ -16,6 +16,7 @@ import {
   AiDraftProgress,
   SignalRService,
 } from 'src/app/services/signalr.service';
+import { HubReconnectService } from 'src/app/services/hub-reconnect.service';
 import { MselAiBuild, MselAiBuildService } from './msel-ai-build.service';
 
 const ARTICLES: MselBuildStatus = {
@@ -473,15 +474,18 @@ describe('MselAiBuildService', () => {
   });
 
   /**
-   * Verifies: a hub that reconnects mid-run does not make the run's own writes look like another tab's: they keep the connection the build was claimed with.
-   * Interacts with: SignalRService.connectionId, MselBuildService writeMselRow, writeMselArticle, writeMselProfile, finishMselBuild.
+   * Verifies: the API frees a claim as soon as its connection closes, so a hub that reconnects mid-run claims the build
+   * again under its new connection, and the rest of the run writes under that one.
+   * Interacts with: HubReconnectService.reconnected$, SignalRService.connectionId, MselBuildService claimMselBuild,
+   * writeMselRow, writeMselArticle, writeMselProfile, finishMselBuild.
    * Data: the connection changes from tab-1 to tab-2 while the injects are written.
    */
-  it('keeps writing under the connection it claimed with after a reconnect', async () => {
+  it('claims the build again under the new connection after a reconnect', async () => {
     const hub = { connectionId: 'tab-1' };
     const { service, api } = setup({
       writeMselInjects: () => {
         hub.connectionId = 'tab-2';
+        TestBed.inject(HubReconnectService).announceReconnected();
         return of(ARTICLES);
       },
     });
@@ -493,18 +497,58 @@ describe('MselAiBuildService', () => {
     await settle();
 
     expect(api.claimMselBuild).toHaveBeenCalledWith('msel-1', 'tab-1', false);
-    expect(api.writeMselRow).toHaveBeenCalledWith('msel-1', 'event-2', 'tab-1');
+    expect(api.claimMselBuild).toHaveBeenCalledWith('msel-1', 'tab-2', false);
+    expect(api.writeMselRow).toHaveBeenCalledWith('msel-1', 'event-2', 'tab-2');
     expect(api.writeMselArticle).toHaveBeenCalledWith(
       'msel-1',
       'event-1',
-      'tab-1',
+      'tab-2',
     );
-    expect(api.writeMselProfile).toHaveBeenCalledWith(
+    expect(api.saveMselArticle).toHaveBeenCalledWith(
       'msel-1',
-      'team-1',
-      'tab-1',
+      'event-1',
+      'tab-2',
+      { html: '<img src="data:image/png">' },
     );
-    expect(api.finishMselBuild).toHaveBeenCalledWith('msel-1', 'tab-1');
+    expect(api.finishMselBuild).toHaveBeenCalledWith('msel-1', 'tab-2');
+  });
+
+  /**
+   * Verifies: when another tab took the build while this tab's hub was reconnecting, this tab stops writing and says so.
+   * Interacts with: HubReconnectService.reconnected$, MselBuildService.claimMselBuild (409 on the second claim).
+   * Data: the reconnect happens while the injects are being written, which never answer.
+   */
+  it('stops when another tab took the build during a reconnect', async () => {
+    const hub = { connectionId: 'tab-1' };
+    const claim = vi
+      .fn()
+      .mockReturnValueOnce(of({ userId: 'user-1', userName: 'Ada Lovelace' }))
+      .mockReturnValueOnce(
+        throwError(
+          () =>
+            new HttpErrorResponse({
+              status: 409,
+              error: { title: 'Grace Hopper is building this MSEL with AI.' },
+            }),
+        ),
+      );
+    const { service, api, last } = setup({
+      claimMselBuild: claim,
+      writeMselInjects: vi.fn(() => NEVER),
+    });
+    Object.defineProperty(TestBed.inject(SignalRService), 'connectionId', {
+      get: () => hub.connectionId,
+    });
+
+    service.run('msel-1');
+    await settle();
+    hub.connectionId = 'tab-2';
+    TestBed.inject(HubReconnectService).announceReconnected();
+
+    expect(claim).toHaveBeenCalledWith('msel-1', 'tab-2', false);
+    expect(last()).toMatchObject({ running: false, step: 'takenOver' });
+    expect(last().errors[0]).toContain('Grace Hopper');
+    expect(api.finishMselBuild).not.toHaveBeenCalled();
   });
 
   /**
