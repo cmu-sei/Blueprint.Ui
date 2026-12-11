@@ -74,11 +74,13 @@ project root for license information.
     </mat-radio-group>
     @if (source === 'author') {
       <app-msel-scoring-model
+        #authoredEditor
         [mselId]="msel.id"
         [scoringModel]="authoredScoringModel"
         [canEdit]="canEdit()"
         [citeScoringModels]="scoringModelList"
         (scoringModelChange)="authoredSaved($event)"
+        (discarded)="authoredDiscarded()"
       />
     } @else {
       <div class="link-row">

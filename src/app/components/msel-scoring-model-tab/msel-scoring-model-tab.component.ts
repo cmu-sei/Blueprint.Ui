@@ -76,7 +76,8 @@ export class MselScoringModelTabComponent implements OnInit, OnDestroy {
 
   readonly loggedInUserId = input<string>(undefined);
   readonly sourceGroup = viewChild(MatRadioGroup);
-  readonly authored = viewChild(MselScoringModelComponent);
+  // by its template name, so a test's stand-in editor is found too
+  readonly authored = viewChild<MselScoringModelComponent>('authoredEditor');
 
   msel = new MselPlus();
   private originalMsel = new MselPlus();
@@ -264,6 +265,11 @@ export class MselScoringModelTabComponent implements OnInit, OnDestroy {
   authoredSaved(model: MselScoringModel | null) {
     this.authoredScoringModel = model;
     this.reloadWhenClean = false;
+  }
+
+  // the planner discarded their edits to the authored model, so one authored meanwhile is loaded now
+  authoredDiscarded() {
+    this.reloadIfClean();
   }
 
   private reloadIfClean() {

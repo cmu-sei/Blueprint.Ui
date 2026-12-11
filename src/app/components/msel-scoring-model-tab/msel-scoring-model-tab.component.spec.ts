@@ -44,7 +44,9 @@ class MselScoringModelStub {
   readonly canEdit = input<boolean>(false);
   readonly citeScoringModels = input<ScoringModel[]>([]);
   readonly scoringModelChange = output<MselScoringModel | null>();
-  isDirty = () => false;
+  readonly discarded = output<void>();
+  dirty = false;
+  isDirty = () => this.dirty;
 }
 
 const ME = 'user-me';
@@ -304,6 +306,31 @@ describe('MselScoringModelTabComponent', () => {
     tab.cancelChanges();
     expect(scoringModelApi.getMselScoringModel.mock.calls.length).toBe(
       loads + 2,
+    );
+  });
+
+  /**
+   * Verifies: a model authored elsewhere while the authored model had unsaved edits is loaded once the planner discards
+   * them in the editor, so a later Save does not send the model from before.
+   * Interacts with: MselDataService.scoringModelChanged$, app-msel-scoring-model (stub) discarded output,
+   * MselScoringModelService.getMselScoringModel (stub).
+   * Data: the authored model Harbor Questions with unsaved edits when the notice comes.
+   */
+  it('loads a model authored meanwhile once the editor discards its edits', async () => {
+    const { fixture, scoringModelApi } = await renderTab({
+      authored: AUTHORED,
+    });
+    const child = authoredChild(fixture);
+    const loads = scoringModelApi.getMselScoringModel.mock.calls.length;
+    child.dirty = true;
+
+    TestBed.inject(MselDataService).scoringModelChanged$.next('msel-1');
+    expect(scoringModelApi.getMselScoringModel.mock.calls.length).toBe(loads);
+
+    child.dirty = false;
+    child.discarded.emit();
+    expect(scoringModelApi.getMselScoringModel.mock.calls.length).toBe(
+      loads + 1,
     );
   });
 
