@@ -2,7 +2,13 @@
 // Released under a MIT (SEI)-style license. See LICENSE.md in the project root for license information.
 
 import { describe, it, expect, vi } from 'vitest';
-import { hasSvgImages, shrinkPhotos, svgImagesToPng } from './svg-to-png';
+import {
+  drawOnCanvas,
+  hasSvgImages,
+  shrinkOnCanvas,
+  shrinkPhotos,
+  svgImagesToPng,
+} from './svg-to-png';
 
 const SVG = 'data:image/svg+xml;base64,PHN2Zy8+';
 
@@ -130,5 +136,43 @@ describe('shrinkPhotos', () => {
     );
 
     expect(html).toBe('<img src="data:image/jpeg;base64,BIG" alt="Crews">');
+  });
+
+  /**
+   * Verifies: a canvas that throws while drawing, as a tainted one does, rejects the drawing instead of leaving it
+   * unsettled, so Apply and the build keep the image and go on.
+   * Interacts with: Image (loads at once), HTMLCanvasElement.getContext (its drawImage throws).
+   * Data: an SVG image and a photo.
+   */
+  it('rejects a drawing that throws instead of hanging', async () => {
+    const OriginalImage = globalThis.Image;
+    class LoadingImage {
+      onload: () => void;
+      onerror: () => void;
+      naturalWidth = 2000;
+      naturalHeight = 1000;
+      set src(_value: string) {
+        setTimeout(() => this.onload());
+      }
+    }
+    globalThis.Image = LoadingImage as unknown as typeof Image;
+    const getContext = vi
+      .spyOn(HTMLCanvasElement.prototype, 'getContext')
+      .mockReturnValue({
+        drawImage: () => {
+          throw new DOMException('Tainted canvas', 'SecurityError');
+        },
+      } as unknown as CanvasRenderingContext2D);
+    try {
+      await expect(
+        drawOnCanvas('data:image/svg+xml,<svg/>', 10, 10),
+      ).rejects.toThrow('Tainted canvas');
+      await expect(
+        shrinkOnCanvas('data:image/jpeg;base64,AAAA', 1080),
+      ).rejects.toThrow('Tainted canvas');
+    } finally {
+      globalThis.Image = OriginalImage;
+      getContext.mockRestore();
+    }
   });
 });

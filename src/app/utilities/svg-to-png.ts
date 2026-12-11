@@ -60,27 +60,53 @@ export function hasSvgImages(html: string): boolean {
 // twice the size, so the PNG stays sharp on high-density screens; the img keeps its width and height
 const SCALE = 2;
 
-function drawOnCanvas(
+export function drawOnCanvas(
   svgSrc: string,
   width: number,
   height: number,
 ): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const image = new Image(width, height);
-    image.onload = () => {
+  return loadAndDraw(
+    new Image(width, height),
+    svgSrc,
+    'The SVG could not be drawn',
+    (image) => {
       const canvas = document.createElement('canvas');
       canvas.width = width * SCALE;
       canvas.height = height * SCALE;
       const context = canvas.getContext('2d');
       if (!context) {
-        reject(new Error('No canvas'));
-        return;
+        throw new Error('No canvas');
       }
       context.drawImage(image, 0, 0, canvas.width, canvas.height);
-      resolve(canvas.toDataURL('image/png'));
+      return canvas.toDataURL('image/png');
+    },
+  );
+}
+
+// loads the image and draws it; a draw that throws, as a tainted canvas does, rejects rather than leaving the promise
+// unsettled, so the caller keeps the image as it is instead of waiting forever
+function loadAndDraw(
+  image: HTMLImageElement,
+  src: string,
+  failure: string,
+  draw: (image: HTMLImageElement) => string,
+): Promise<string> {
+  return new Promise((resolve, reject) => {
+    image.onload = () => {
+      try {
+        resolve(draw(image));
+      } catch (err) {
+        reject(
+          err instanceof Error
+            ? err
+            : new Error(
+                `${failure}: ${(err as { message?: string })?.message ?? String(err)}`,
+              ),
+        );
+      }
     };
-    image.onerror = () => reject(new Error('The SVG could not be drawn'));
-    image.src = svgSrc;
+    image.onerror = () => reject(new Error(failure));
+    image.src = src;
   });
 }
 
@@ -128,13 +154,14 @@ export async function prepareImages(html: string): Promise<string> {
   return shrinkPhotos(await svgImagesToPng(html));
 }
 
-function shrinkOnCanvas(src: string, maxWidth: number): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const image = new Image();
-    image.onload = () => {
+export function shrinkOnCanvas(src: string, maxWidth: number): Promise<string> {
+  return loadAndDraw(
+    new Image(),
+    src,
+    'The photo could not be drawn',
+    (image) => {
       if (image.naturalWidth <= maxWidth) {
-        resolve(src);
-        return;
+        return src;
       }
       const canvas = document.createElement('canvas');
       canvas.width = maxWidth;
@@ -143,13 +170,10 @@ function shrinkOnCanvas(src: string, maxWidth: number): Promise<string> {
       );
       const context = canvas.getContext('2d');
       if (!context) {
-        reject(new Error('No canvas'));
-        return;
+        throw new Error('No canvas');
       }
       context.drawImage(image, 0, 0, canvas.width, canvas.height);
-      resolve(canvas.toDataURL('image/jpeg', 0.82));
-    };
-    image.onerror = () => reject(new Error('The photo could not be drawn'));
-    image.src = src;
-  });
+      return canvas.toDataURL('image/jpeg', 0.82);
+    },
+  );
 }
