@@ -8,12 +8,14 @@ import {
   AudioDraftResult,
 } from 'src/app/generated/blueprint.api';
 import {
+  browserMedia,
   buildCues,
   captionChunks,
   chooseEncoding,
   clock,
   CanvasDrawingContext,
   dataUriBytes,
+  encodePcm,
   EncoderSupport,
   insertMedia,
   joinMp3,
@@ -567,5 +569,100 @@ describe('media-clip', () => {
     expect(clip.notes).toEqual([
       'The photo could not be read, so the reel is on a plain card.',
     ]);
+  });
+});
+
+// a WebCodecs encoder whose encode reports its failure through the error callback, as a browser's does; flush then
+// rejects with an InvalidStateError of its own
+class FailingEncoder {
+  static made: FailingEncoder[] = [];
+  state: 'configured' | 'closed' = 'configured';
+  encodeQueueSize = 0;
+  constructor(private init: { error: (e: unknown) => void }) {
+    FailingEncoder.made.push(this);
+  }
+  configure() {
+    // a configured encoder
+  }
+  encode() {
+    this.init.error(
+      new DOMException('Codec not supported', 'NotSupportedError'),
+    );
+  }
+  flush() {
+    return Promise.reject(
+      new DOMException(
+        'Cannot call flush on a closed codec',
+        'InvalidStateError',
+      ),
+    );
+  }
+  close() {
+    this.state = 'closed';
+  }
+}
+
+class ClosableData {
+  closed = false;
+  close() {
+    this.closed = true;
+  }
+}
+
+function withCodecs<T>(run: () => Promise<T>): Promise<T> {
+  const globals = globalThis as Record<string, unknown>;
+  const saved = ['AudioEncoder', 'AudioData', 'VideoEncoder', 'VideoFrame'].map(
+    (name) => [name, globals[name]] as const,
+  );
+  FailingEncoder.made = [];
+  globals.AudioEncoder = FailingEncoder;
+  globals.VideoEncoder = FailingEncoder;
+  globals.AudioData = ClosableData;
+  globals.VideoFrame = ClosableData;
+  return run().finally(() => {
+    for (const [name, value] of saved) {
+      globals[name] = value;
+    }
+  });
+}
+
+describe('the browser encoders', () => {
+  /**
+   * Verifies: an audio encoder that fails throws the error it reported, not the InvalidStateError its flush answers with,
+   * and is closed.
+   * Interacts with: AudioEncoder and AudioData (stand-ins whose encode fails).
+   * Data: a second of silence.
+   */
+  it("throws the audio encoder's own error and closes it", async () => {
+    await withCodecs(async () => {
+      await expect(
+        encodePcm(new Float32Array(RATE), 'opus', () => undefined),
+      ).rejects.toHaveProperty('name', 'NotSupportedError');
+      expect(FailingEncoder.made.every((e) => e.state === 'closed')).toBe(true);
+    });
+  });
+
+  /**
+   * Verifies: a video whose drawing throws closes its encoder rather than leaving it open.
+   * Interacts with: VideoEncoder and VideoFrame (stand-ins), the job's draw (throws).
+   * Data: a 64x64, 1 fps job over a second of silence.
+   */
+  it('closes the video encoder when a frame cannot be drawn', async () => {
+    await withCodecs(async () => {
+      const job: VideoJob = {
+        width: 64,
+        height: 64,
+        fps: 1,
+        bitrate: 100_000,
+        draw: () => {
+          throw new Error('No font');
+        },
+      };
+      await expect(
+        browserMedia().encodeVideo(job, new Float32Array(RATE), 'opus'),
+      ).rejects.toThrow('No font');
+      expect(FailingEncoder.made).toHaveLength(1);
+      expect(FailingEncoder.made[0].state).toBe('closed');
+    });
   });
 });

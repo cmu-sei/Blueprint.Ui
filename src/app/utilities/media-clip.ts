@@ -1082,48 +1082,45 @@ export function browserMedia(): MediaEnv {
         output: (chunk, meta) => muxer.addVideoChunk(chunk, meta),
         error: (e) => (failure = e),
       });
-      encoder.configure({
-        codec: 'avc1.42001f',
-        width: job.width,
-        height: job.height,
-        bitrate: job.bitrate,
-        framerate: job.fps,
-        avc: { format: 'avc' },
-      });
-      const canvas =
-        typeof OffscreenCanvas !== 'undefined'
-          ? new OffscreenCanvas(job.width, job.height)
-          : Object.assign(document.createElement('canvas'), {
-              width: job.width,
-              height: job.height,
-            });
-      const g = canvas.getContext('2d');
-      const frames = Math.ceil((pcm.length / RATE) * job.fps);
-      for (let i = 0; i < frames && !failure; i++) {
-        const t = i / job.fps;
-        job.draw(g, t);
-        const frame = new VideoFrame(canvas, {
-          timestamp: Math.round(t * 1e6),
-          duration: Math.round(1e6 / job.fps),
+      // closed whatever happens, so a throw while drawing or encoding does not leave a hardware encoder open
+      try {
+        encoder.configure({
+          codec: 'avc1.42001f',
+          width: job.width,
+          height: job.height,
+          bitrate: job.bitrate,
+          framerate: job.fps,
+          avc: { format: 'avc' },
         });
-        encoder.encode(frame, { keyFrame: i % (job.fps * 2) === 0 });
-        frame.close();
-        // let the encoder catch up, and the page breathe
-        if (encoder.encodeQueueSize > 8) {
-          await new Promise((resolve) => setTimeout(resolve, 0));
+        const canvas =
+          typeof OffscreenCanvas !== 'undefined'
+            ? new OffscreenCanvas(job.width, job.height)
+            : Object.assign(document.createElement('canvas'), {
+                width: job.width,
+                height: job.height,
+              });
+        const g = canvas.getContext('2d');
+        const frames = Math.ceil((pcm.length / RATE) * job.fps);
+        for (let i = 0; i < frames && !failure; i++) {
+          const t = i / job.fps;
+          job.draw(g, t);
+          const frame = new VideoFrame(canvas, {
+            timestamp: Math.round(t * 1e6),
+            duration: Math.round(1e6 / job.fps),
+          });
+          try {
+            encoder.encode(frame, { keyFrame: i % (job.fps * 2) === 0 });
+          } finally {
+            frame.close();
+          }
+          // let the encoder catch up, and the page breathe
+          if (encoder.encodeQueueSize > 8) {
+            await new Promise((resolve) => setTimeout(resolve, 0));
+          }
         }
-      }
-      // an encoder that failed rejects flush with its own InvalidStateError, which would hide the real failure
-      if (failure) {
-        if (encoder.state !== 'closed') {
-          encoder.close();
-        }
-        throw failure;
-      }
-      await encoder.flush();
-      encoder.close();
-      if (failure) {
-        throw failure;
+        await flushEncoder(encoder, () => failure);
+      } finally {
+        closeEncoder(encoder);
       }
       await encodePcm(pcm, codec, (chunk, meta) =>
         muxer.addAudioChunk(chunk, meta),
@@ -1142,35 +1139,64 @@ export function browserMedia(): MediaEnv {
   };
 }
 
-async function encodePcm(
+export async function encodePcm(
   pcm: Float32Array,
   codec: 'aac' | 'opus',
   output: (chunk: EncodedAudioChunk, meta?: EncodedAudioChunkMetadata) => void,
 ) {
   let failure: unknown = null;
   const encoder = new AudioEncoder({ output, error: (e) => (failure = e) });
-  encoder.configure({
-    codec: codec === 'aac' ? 'mp4a.40.2' : 'opus',
-    sampleRate: RATE,
-    numberOfChannels: 1,
-    bitrate: 64000,
-  });
-  for (let s = 0; s < pcm.length && !failure; s += 960) {
-    const slice = pcm.slice(s, Math.min(s + 960, pcm.length));
-    encoder.encode(
-      new AudioData({
+  // closed whatever happens, as the video encoder is
+  try {
+    encoder.configure({
+      codec: codec === 'aac' ? 'mp4a.40.2' : 'opus',
+      sampleRate: RATE,
+      numberOfChannels: 1,
+      bitrate: 64000,
+    });
+    for (let s = 0; s < pcm.length && !failure; s += 960) {
+      const slice = pcm.slice(s, Math.min(s + 960, pcm.length));
+      const data = new AudioData({
         format: 'f32-planar',
         sampleRate: RATE,
         numberOfFrames: slice.length,
         numberOfChannels: 1,
         timestamp: Math.round((s / RATE) * 1e6),
         data: slice,
-      }),
-    );
+      });
+      try {
+        encoder.encode(data);
+      } finally {
+        data.close();
+      }
+    }
+    await flushEncoder(encoder, () => failure);
+  } finally {
+    closeEncoder(encoder);
   }
-  await encoder.flush();
-  encoder.close();
-  if (failure) {
-    throw failure;
+}
+
+// an encoder that failed rejects flush with its own InvalidStateError, which would hide the real failure, so the error
+// its callback was given is thrown instead
+async function flushEncoder(
+  encoder: AudioEncoder | VideoEncoder,
+  failure: () => unknown,
+) {
+  if (failure()) {
+    throw failure();
+  }
+  try {
+    await encoder.flush();
+  } catch (err) {
+    throw failure() ?? err;
+  }
+  if (failure()) {
+    throw failure();
+  }
+}
+
+function closeEncoder(encoder: AudioEncoder | VideoEncoder) {
+  if (encoder.state !== 'closed') {
+    encoder.close();
   }
 }
