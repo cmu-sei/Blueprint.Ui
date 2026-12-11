@@ -112,6 +112,12 @@ function setup(
 
 // lets the PNG drawing, a promise, settle
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+// lets the retries of a failed save, each after a timer, settle too
+const settleRetries = async () => {
+  for (let i = 0; i < 20; i++) {
+    await settle();
+  }
+};
 
 describe('MselAiBuildService', () => {
   /**
@@ -261,6 +267,78 @@ describe('MselAiBuildService', () => {
       errors: ['Cables cut: The model declined.'],
     });
     expect(last().remaining.articles).toHaveLength(1);
+  });
+
+  /**
+   * Verifies: a PNG re-save that keeps failing stops the run before the finish, although the API counts the article
+   * written, and Continue drafting saves it again before it finishes.
+   * Interacts with: MselBuildService saveMselArticle (fails while written and again before the finish, then succeeds),
+   * finishMselBuild.
+   * Data: the article's graphics are SVG; the status after the articles lists nothing left.
+   */
+  it('saves a failed PNG again before it finishes', async () => {
+    let saves = 0;
+    const save = vi.fn((): Observable<unknown> =>
+      ++saves > 6
+        ? of(null)
+        : throwError(() => ({ message: 'Gateway timeout' })),
+    );
+    const { service, api, last } = setup({
+      saveMselArticle: save,
+      getMselBuildStatus: vi
+        .fn()
+        .mockReturnValueOnce(of({ ...ARTICLES, stage: 'Articles' }))
+        .mockReturnValue(
+          of({ ...ARTICLES, injects: [], articles: [], profiles: [] }),
+        ),
+    });
+    service.retryDelay = 0;
+
+    service.run('msel-1');
+    await settleRetries();
+
+    expect(save).toHaveBeenCalledTimes(6);
+    expect(api.finishMselBuild).not.toHaveBeenCalled();
+    expect(last()).toMatchObject({ step: 'stopped', running: false });
+    expect(last().errors.join(' ')).toContain('not saved as PNG');
+
+    service.run('msel-1');
+    await settleRetries();
+
+    expect(save).toHaveBeenCalledTimes(7);
+    expect(api.finishMselBuild).toHaveBeenCalled();
+    expect(last().step).toBe('done');
+  });
+
+  /**
+   * Verifies: Finish without them finishes even when a PNG save still fails, and says which article kept its SVG.
+   * Interacts with: MselBuildService saveMselArticle (always fails), finishMselBuild.
+   * Data: a run whose article PNG save fails, then Finish without them.
+   */
+  it('finishes without a PNG that cannot be saved when asked to', async () => {
+    const { service, api, last } = setup({
+      saveMselArticle: vi.fn(() => throwError(() => ({ message: 'Down' }))),
+      getMselBuildStatus: vi
+        .fn()
+        .mockReturnValueOnce(of({ ...ARTICLES, stage: 'Articles' }))
+        .mockReturnValue(
+          of({ ...ARTICLES, injects: [], articles: [], profiles: [] }),
+        ),
+    });
+    service.retryDelay = 0;
+
+    service.run('msel-1');
+    await settleRetries();
+    expect(last().step).toBe('stopped');
+
+    service.finishNow('msel-1');
+    await settleRetries();
+
+    expect(api.finishMselBuild).toHaveBeenCalled();
+    expect(last().step).toBe('done');
+    expect(last().warnings.join(' ')).toContain(
+      'Cables cut: its graphics were not saved as PNG',
+    );
   });
 
   /**

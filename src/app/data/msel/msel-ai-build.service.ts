@@ -13,12 +13,15 @@ import {
   of,
   Subject,
   Subscription,
+  throwError,
+  timer,
 } from 'rxjs';
 import {
   catchError,
   finalize,
   map,
   mergeMap,
+  retry,
   take,
   tap,
   toArray,
@@ -102,6 +105,13 @@ export class MselAiBuildService {
   toPng: (html: string) => Promise<string> = prepareImages;
   // rows, articles and profiles written at once, when the API does not say
   concurrency = 3;
+  // the wait before a failed PNG save is tried again; tests give their own
+  retryDelay = 1000;
+  // the PNG graphics whose save failed, by MSEL, to save again before the finish
+  private pngs = new Map<
+    string,
+    Map<string, { item: MselBuildItem; png: string }>
+  >();
 
   constructor() {
     this.signalRService.aiDraftProgress$.subscribe((progress) => {
@@ -310,12 +320,16 @@ export class MselAiBuildService {
         .pipe(
           mergeMap(() => this.api.getMselBuildStatus(mselId)),
           mergeMap((status) =>
-            this.finish(mselId, {
-              ...status,
-              injects: [],
-              articles: [],
-              profiles: [],
-            }),
+            this.finish(
+              mselId,
+              {
+                ...status,
+                injects: [],
+                articles: [],
+                profiles: [],
+              },
+              true,
+            ),
           ),
         )
         .subscribe({
@@ -499,51 +513,124 @@ export class MselAiBuildService {
       mergeMap(({ html, png }) =>
         !html || !png || png === html
           ? of(null)
-          : isArticle
-            ? this.api.saveMselArticle(
-                mselId,
-                item.id,
-                this.connectionOf(mselId),
-                {
-                  html: png,
-                },
-              )
-            : this.api.saveMselProfile(
-                mselId,
-                item.id,
-                this.connectionOf(mselId),
-                {
-                  html: png,
-                },
-              ),
+          : this.savePng(mselId, item, png).pipe(
+              catchError((err) => {
+                // the API counts the item written once its SVG version is saved, so the PNG is kept to save again
+                // before the finish, or the article would keep graphics that Blueprint's views and CITE do not show
+                this.pendingPngs(mselId).set(pngKey(item), { item, png });
+                return throwError(
+                  () =>
+                    new Error(
+                      `its graphics were not saved as PNG (${errorMessage(err)})`,
+                    ),
+                );
+              }),
+            ),
       ),
     );
   }
 
-  // a row, article or profile that failed stops the run before the finish, to try again or finish without it
-  private finish(mselId: string, status: MselBuildStatus): Observable<unknown> {
+  // saves an article or profile again with its graphics as PNG, trying a failed save twice more
+  private savePng(
+    mselId: string,
+    item: MselBuildItem,
+    png: string,
+  ): Observable<unknown> {
+    return defer(() =>
+      item.kind === 'article'
+        ? this.api.saveMselArticle(mselId, item.id, this.connectionOf(mselId), {
+            html: png,
+          })
+        : this.api.saveMselProfile(mselId, item.id, this.connectionOf(mselId), {
+            html: png,
+          }),
+    ).pipe(
+      retry({ count: 2, delay: () => timer(this.retryDelay) }),
+      tap(() => this.pngs.get(mselId)?.delete(pngKey(item))),
+    );
+  }
+
+  private pendingPngs(
+    mselId: string,
+  ): Map<string, { item: MselBuildItem; png: string }> {
+    if (!this.pngs.has(mselId)) {
+      this.pngs.set(mselId, new Map());
+    }
+    return this.pngs.get(mselId);
+  }
+
+  // saves again the PNG graphics whose save failed in this tab; the names of those that still fail
+  private savePendingPngs(mselId: string): Observable<string[]> {
+    const pending = [...(this.pngs.get(mselId)?.values() ?? [])];
+    if (!pending.length) {
+      return of<string[]>([]);
+    }
+    return from(pending).pipe(
+      mergeMap(({ item, png }) =>
+        this.savePng(mselId, item, png).pipe(
+          map((): string | null => null),
+          catchError(() => of<string | null>(item.name || 'An article')),
+        ),
+      ),
+      toArray(),
+      map((names) => names.filter((n): n is string => !!n)),
+    );
+  }
+
+  // a row, article or profile that failed stops the run before the finish, to try again or finish without it; so does
+  // graphics whose PNG save failed, unless the planner chose to finish without what is left
+  private finish(
+    mselId: string,
+    status: MselBuildStatus,
+    withoutLeft = false,
+  ): Observable<unknown> {
     if (!status.stage) {
+      this.pngs.delete(mselId);
       this.done(mselId, status);
       return of(status);
     }
-    if (
-      status.injects?.length ||
-      status.articles?.length ||
-      status.profiles?.length
-    ) {
-      this.patch(mselId, {
-        running: false,
-        step: 'stopped',
-        remaining: status,
-      });
-      this.runs.delete(mselId);
-      this.release(mselId);
-      return of(status);
-    }
-    this.patch(mselId, { step: 'finish', stepStarted: Date.now() });
-    return this.api
-      .finishMselBuild(mselId, this.connectionOf(mselId))
-      .pipe(tap((finished) => this.done(mselId, finished)));
+    return this.savePendingPngs(mselId).pipe(
+      mergeMap((unsaved) => {
+        if (unsaved.length && withoutLeft) {
+          this.pngs.delete(mselId);
+          this.addWarnings(
+            mselId,
+            unsaved.map(
+              (name) =>
+                `${name}: its graphics were not saved as PNG, so Blueprint and CITE may not show them.`,
+            ),
+          );
+        }
+        if (
+          (unsaved.length && !withoutLeft) ||
+          status.injects?.length ||
+          status.articles?.length ||
+          status.profiles?.length
+        ) {
+          this.patch(mselId, {
+            running: false,
+            step: 'stopped',
+            remaining: status,
+            errors: [
+              ...this.get(mselId).errors,
+              ...(withoutLeft
+                ? []
+                : unsaved.map(
+                    (name) =>
+                      `${name}: its graphics could not be saved as PNG. Continue drafting to try again.`,
+                  )),
+            ],
+          });
+          this.runs.delete(mselId);
+          this.release(mselId);
+          return of(status);
+        }
+        this.patch(mselId, { step: 'finish', stepStarted: Date.now() });
+        return this.api
+          .finishMselBuild(mselId, this.connectionOf(mselId))
+          .pipe(tap((finished) => this.done(mselId, finished)));
+      }),
+    );
   }
 
   private done(mselId: string, status: MselBuildStatus) {
@@ -591,6 +678,10 @@ export class MselAiBuildService {
       this.subject(mselId).next({ ...build, ...change });
     }
   }
+}
+
+function pngKey(item: MselBuildItem): string {
+  return `${item.kind}:${item.id}`;
 }
 
 export function errorMessage(err: unknown): string {
