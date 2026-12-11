@@ -43,7 +43,6 @@ Released under a MIT (SEI)-style license. See LICENSE.md in the project root for
     </div>
     <!-- what is announced as it changes: the status, not the buttons -->
     <div class="summary-status" aria-live="polite">
-      <mat-icon fontIcon="mdi-robot-outline" aria-hidden="true" />
       <span class="summary-now">
         @if (currentMove != null) {
           Now: Move {{ currentMove }} · Group {{ currentGroup ?? 0
@@ -123,25 +122,34 @@ Released under a MIT (SEI)-style license. See LICENSE.md in the project root for
   <!-- hidden until the filter button opens it, as on the Assessor View -->
   @if (showSearch) {
     <div class="facilitator-filters">
-      <mat-form-field class="search-field" subscriptSizing="dynamic">
-        <mat-label>Search</mat-label>
-        <input
-          matInput
-          [(ngModel)]="filterString"
-          (ngModelChange)="filterChange.next($event)"
-        />
-        @if (filterString) {
-          <button
-            matIconButton
-            matSuffix
-            type="button"
-            (click)="applyFilter('')"
-            aria-label="Clear Search"
-          >
-            <mat-icon fontIcon="mdi-close-circle-outline" />
-          </button>
-        }
-      </mat-form-field>
+      <!-- the Exercise View's search control -->
+      <span class="search-control">
+        <span class="search-label">Search</span>
+        <mat-form-field class="search-field" subscriptSizing="dynamic">
+          <input
+            matInput
+            class="search-input"
+            [(ngModel)]="filterString"
+            (ngModelChange)="filterChange.next($event)"
+            placeholder="Search"
+            aria-label="Search"
+          />
+          @if (filterString) {
+            <button
+              matIconButton
+              matSuffix
+              type="button"
+              (click)="applyFilter('')"
+              aria-label="Clear Search"
+            >
+              <mat-icon
+                class="clear-search-icon"
+                fontIcon="mdi-close-circle-outline"
+              />
+            </button>
+          }
+        </mat-form-field>
+      </span>
       <mat-slide-toggle
         [checked]="onlyEventsWithTasks"
         (change)="setOnlyEventsWithTasks($event.checked)"
@@ -163,24 +171,28 @@ Released under a MIT (SEI)-style license. See LICENSE.md in the project root for
           }
           @if (msel.showTimeOnFacilitatorView) {
             <th>
-              <button
-                matIconButton
-                type="button"
-                (click)="setRealTime(!showRealTime)"
-                [attr.aria-label]="
-                  showRealTime ? 'Switch to Delta Time' : 'Switch to Real Time'
-                "
-                [disabled]="!msel.startTime"
-              >
-                <mat-icon
-                  [fontIcon]="
+              <div class="time-header-content">
+                <button
+                  matIconButton
+                  type="button"
+                  (click)="setRealTime(!showRealTime)"
+                  [attr.aria-label]="
                     showRealTime
-                      ? 'mdi-clock-time-four-outline'
-                      : 'mdi-timer-outline'
+                      ? 'Switch to Delta Time'
+                      : 'Switch to Real Time'
                   "
-                />
-              </button>
-              Time
+                  [disabled]="!msel.startTime"
+                >
+                  <mat-icon
+                    [fontIcon]="
+                      showRealTime
+                        ? 'mdi-clock-time-four-outline'
+                        : 'mdi-timer-outline'
+                    "
+                  />
+                </button>
+                <span>Execution Time</span>
+              </div>
             </th>
           }
           @if (msel.showIntegrationTargetOnFacilitatorView) {
@@ -307,7 +319,7 @@ Released under a MIT (SEI)-style license. See LICENSE.md in the project root for
                 <td>{{ row.groupNumber }}</td>
               }
               @if (msel.showTimeOnFacilitatorView) {
-                <td>
+                <td class="time-col">
                   <app-duration-view
                     [startTime]="msel.startTime"
                     [durationSeconds]="row.event.deltaSeconds"

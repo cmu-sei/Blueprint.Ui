@@ -1,8 +1,10 @@
 // Copyright 2026 Carnegie Mellon University. All Rights Reserved.
 // Released under a MIT (SEI)-style license. See LICENSE.md in the project root for license information.
 
+@use '@angular/material' as mat;
+
 .panel {
-  // no right padding, so the actions end where the move and group headers' Start buttons do
+  // no right padding, so the actions end at the table's right edge
   padding: 8px 0 12px 16px;
   // no background of its own: it shows the row it is in, which has the move and group rows' colour
 }
@@ -27,10 +29,16 @@
   white-space: nowrap;
 }
 
+// Run, Rerun and Cancel are the Facilitator View's Start and Pause buttons' size: the theme's, at their density
 .panel-action-buttons {
   display: flex;
   justify-content: flex-end;
   gap: 8px;
+  @include mat.theme(
+    (
+      density: -2,
+    )
+  );
 }
 
 .panel-note {

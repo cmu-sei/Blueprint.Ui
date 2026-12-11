@@ -1,6 +1,8 @@
 // Copyright 2026 Carnegie Mellon University. All Rights Reserved.
 // Released under a MIT (SEI)-style license. See LICENSE.md in the project root for license information.
 
+@use '@angular/material' as mat;
+
 :host {
   flex: 1;
   overflow: hidden;
@@ -18,25 +20,48 @@
   color: var(--mat-sys-on-background);
 }
 
+// The top row and the search row are laid out as the Assessor View's toolbar and search row are: compact, with a line
+// under each. The top row's buttons are the theme's, at a denser size, rather than restyled one by one.
 .facilitator-summary,
 .facilitator-filters {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
-  padding: 8px 16px;
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--mat-sys-outline-variant);
 }
 
 .facilitator-summary {
-  border-bottom: 1px solid var(--mat-sys-outline-variant);
+  gap: 4px;
+  // only the density: the theme's 32px buttons, near the Assessor View's 30px ones
+  @include mat.theme(
+    (
+      density: -2,
+    )
+  );
+}
+
+.facilitator-filters {
+  align-items: baseline;
+  gap: 8px;
+  // the Exercise View's search row spacing: its cell's 5px above and below the field
+  padding-top: 5px;
+  padding-bottom: 5px;
+}
+
+// bold, as the other views' "Search" is in their header cells
+.search-label {
+  font-weight: 700;
 }
 
 .summary-buttons {
   display: flex;
+  gap: 4px;
 }
 
 .summary-status {
   flex: 1;
+  margin-left: 12px;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -66,8 +91,31 @@
   margin: 4px 16px;
 }
 
+// the Exercise View's search control: a "Search" label, then a dense 300px field with a placeholder
 .search-field {
-  min-width: 260px;
+  @include mat.form-field-density(-5);
+  margin-left: 10px;
+  width: 300px;
+}
+
+.search-input {
+  font-size: 10pt;
+}
+
+.clear-search-icon {
+  transform: scale(0.85);
+}
+
+// an event's execution time on one line, in delta or real time, as in the Assessor and Exercise Views
+.time-col {
+  white-space: nowrap;
+}
+
+// the time switch and its label, centred on one line, as in the Assessor and Exercise Views
+.time-header-content {
+  display: flex;
+  align-items: center;
+  white-space: nowrap;
 }
 
 .tableFixHead thead th {
@@ -86,11 +134,17 @@ tr {
   border-bottom: 1px solid var(--mat-sys-outline-variant);
 }
 
+// the Assessor and Exercise Views' cell padding, so the rows are as tall
 th,
 td {
-  padding: 4px 6px;
+  padding: 5px;
   text-align: left;
   vertical-align: middle;
+}
+
+// A date and time stays on one line, as it does in the other views' wider columns, rather than doubling the row's height.
+td[data-field-type='DateTime'] {
+  white-space: nowrap;
 }
 
 // an event's automation summary, which the status chip inherits
@@ -158,6 +212,16 @@ tbody tr {
       )
     );
   }
+}
+
+// Start Move and Start Group are the Pause Automation button's size: the theme's buttons at the top row's density.
+.move-header-row,
+.group-header-row {
+  @include mat.theme(
+    (
+      density: -2,
+    )
+  );
 }
 
 .section-header-content {

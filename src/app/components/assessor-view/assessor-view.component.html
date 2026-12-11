@@ -110,30 +110,35 @@ project root for license information or contact permission@sei.cmu.edu for full 
                   "
                 >
                   <div class="filter-bar">
-                    <mat-form-field
-                      class="search-field"
-                      subscriptSizing="dynamic"
-                    >
-                      <mat-label>Search</mat-label>
-                      <input
-                        matInput
-                        [(ngModel)]="filterString"
-                        (ngModelChange)="filterChange.next($event)"
-                      />
-                      @if (filterString) {
-                        <button
-                          mat-icon-button
-                          matSuffix
-                          (click)="applyFilter('')"
-                          title="Clear Search"
-                        >
-                          <mat-icon
-                            style="transform: scale(0.85)"
-                            fontIcon="mdi-close-circle-outline"
-                          />
-                        </button>
-                      }
-                    </mat-form-field>
+                    <!-- the Exercise View's search control -->
+                    <span class="search-control">
+                      <span>Search</span>
+                      <mat-form-field
+                        class="search-field"
+                        subscriptSizing="dynamic"
+                      >
+                        <input
+                          matInput
+                          class="search-input"
+                          [(ngModel)]="filterString"
+                          (ngModelChange)="filterChange.next($event)"
+                          placeholder="Search"
+                        />
+                        @if (filterString) {
+                          <button
+                            mat-icon-button
+                            matSuffix
+                            (click)="applyFilter('')"
+                            title="Clear Search"
+                          >
+                            <mat-icon
+                              class="clear-search-icon"
+                              fontIcon="mdi-close-circle-outline"
+                            />
+                          </button>
+                        }
+                      </mat-form-field>
+                    </span>
                     @for (df of filterableFields; track df.id) {
                       <mat-form-field
                         class="top-filter-field"
@@ -153,19 +158,6 @@ project root for license information or contact permission@sei.cmu.edu for full 
                         </mat-select>
                       </mat-form-field>
                     }
-                    @if (hasActiveTopFilters) {
-                      <button
-                        mat-icon-button
-                        (click)="clearAllTopFilters()"
-                        title="Clear All Filters"
-                        class="clear-filters-button"
-                      >
-                        <mat-icon
-                          class="mdi-18px"
-                          fontIcon="mdi-filter-remove-outline"
-                        />
-                      </button>
-                    }
                   </div>
                 </th>
               </tr>
@@ -173,7 +165,9 @@ project root for license information or contact permission@sei.cmu.edu for full 
             <tr>
               <!-- expand button header -->
               <!-- row number header -->
-              <th class="background row-num-col"></th>
+              <th class="background row-num-col">
+                <span class="row-index center-self">#</span>
+              </th>
               <!-- Move header -->
               @if (msel.showMoveOnAssessorView) {
                 <th mat-sort-header="moveNumber" class="background">
@@ -189,7 +183,7 @@ project root for license information or contact permission@sei.cmu.edu for full 
               <!-- Time header -->
               @if (msel.showTimeOnAssessorView) {
                 <th mat-sort-header="deltaSeconds" class="background">
-                  <div>
+                  <div class="time-header-content">
                     @if (!showRealTime) {
                       <button
                         mat-icon-button
@@ -394,7 +388,7 @@ project root for license information or contact permission@sei.cmu.edu for full 
                   <!-- Move value -->
                   @if (msel.showMoveOnAssessorView) {
                     <td>
-                      <div class="constrainer" style="text-align: center">
+                      <div class="constrainer">
                         {{
                           moveAndGroupNumbers[row.event.id]
                             ? moveAndGroupNumbers[row.event.id][0]
@@ -406,7 +400,7 @@ project root for license information or contact permission@sei.cmu.edu for full 
                   <!-- Group value -->
                   @if (msel.showGroupOnAssessorView) {
                     <td>
-                      <div class="constrainer" style="text-align: center">
+                      <div class="constrainer">
                         {{
                           moveAndGroupNumbers[row.event.id]
                             ? moveAndGroupNumbers[row.event.id][1]

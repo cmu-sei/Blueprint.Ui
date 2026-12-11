@@ -2,6 +2,8 @@
 // Released under a MIT (SEI)-style license. See LICENSE.md in the
 // project root for license information.
 
+@use '@angular/material' as mat;
+
 :host {
   flex: 1;
   overflow: hidden;
@@ -139,7 +141,8 @@ td {
     padding: 10px 8px;
     background-color: var(--mat-sys-secondary-container, #e0e0e0);
     color: var(--mat-sys-on-secondary-container, inherit);
-    border-top: 2px solid var(--mat-sys-primary);
+    // the Exercise and Facilitator Views' move separator colour
+    border-top: 2px solid var(--mat-sys-outline, #888);
   }
   border-bottom: 2px solid var(--mat-sys-outline);
 
@@ -505,26 +508,28 @@ td {
   align-items: baseline;
   gap: 8px;
   flex-wrap: wrap;
-  padding: 4px 0;
+  // only the cell's own padding above and below, as in the Exercise View's search row
 }
 
+// the Exercise View's search control: a "Search" label, then a dense 300px field with a placeholder
 .search-field {
-  min-width: 180px;
-  max-width: 280px;
-  font-size: 13px;
+  @include mat.form-field-density(-5);
+  margin-left: 10px;
+  width: 300px;
+}
+
+.search-input {
+  font-size: 10pt;
+}
+
+.clear-search-icon {
+  transform: scale(0.85);
 }
 
 .top-filter-field {
   min-width: 120px;
   max-width: 180px;
   font-size: 13px;
-}
-
-.clear-filters-button {
-  width: 28px !important;
-  height: 28px !important;
-  padding: 0 !important;
-  align-self: center;
 }
 
 .statement-count {
@@ -1004,4 +1009,11 @@ td {
 .event-row:focus-visible {
   outline: 2px solid var(--mat-sys-primary);
   outline-offset: -2px;
+}
+
+// the time switch and its label, centred on one line
+.time-header-content {
+  display: flex;
+  align-items: center;
+  white-space: nowrap;
 }

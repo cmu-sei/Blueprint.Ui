@@ -762,9 +762,10 @@ export class AssessorViewComponent
     this.scenarioEventDataService.updateScenarioEventViewDisplayedEvents(this);
   }
 
+  /** Closing the search row clears the search and the field filters, so no hidden filter applies. */
   setSearch(value: boolean) {
     if (!value) {
-      this.applyFilter('');
+      this.clearAllTopFilters();
     }
     this.showSearch = value;
   }
@@ -1379,13 +1380,6 @@ export class AssessorViewComponent
     this.topFieldFilters.clear();
     this.filterString = '';
     this.scenarioEventDataService.updateScenarioEventViewDisplayedEvents(this);
-  }
-
-  get hasActiveTopFilters(): boolean {
-    for (const vals of this.topFieldFilters.values()) {
-      if (vals.length > 0) return true;
-    }
-    return !!this.filterString;
   }
 
   private applyTopFieldFilters(events: ScenarioEvent[]): ScenarioEvent[] {
