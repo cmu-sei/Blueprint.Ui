@@ -4,12 +4,15 @@
 import { describe, it, expect } from 'vitest';
 import {
   AutomationRun,
+  AutomationRunSource,
   AutomationStatus,
   AutomationTask,
   AutomationTrigger,
 } from 'src/app/generated/blueprint.api';
 import {
   DeploymentRuns,
+  autoStart,
+  autoStartedText,
   canCancel,
   cannotRerun,
   cannotRun,
@@ -17,6 +20,7 @@ import {
   eventAutomationSummary,
   formatOffset,
   groupState,
+  latestStart,
   manualTasksOf,
   moveState,
   nextMove,
@@ -441,5 +445,113 @@ describe('scoreTasks', () => {
 
     expect(result.score).toBe(0);
     expect(result.tasks.get('a').totalScore).toBe(2);
+  });
+});
+
+describe('latestStart', () => {
+  const start = (
+    id: string,
+    at: string,
+    extra: Partial<AutomationRun> = {},
+  ): AutomationRun => ({
+    id,
+    automationTaskId: null,
+    source: AutomationRunSource.GroupStart,
+    status: AutomationStatus.Succeeded,
+    mselRunId: 'dep-2',
+    dateCreated: new Date(at),
+    ...extra,
+  });
+
+  /**
+   * Verifies: the newest start record of the MSEL run, whatever order the runs come in; a task's run started with its
+   * group, a record of another MSEL run, and no MSEL run at all are not one.
+   */
+  it('is the newest Start Move or Start Group record of the MSEL run', () => {
+    const runs = [
+      start('older', '2026-01-01T10:00:00Z'),
+      start('newest', '2026-01-01T10:05:00Z', {
+        status: AutomationStatus.Failed,
+      }),
+      start('a task', '2026-01-01T10:06:00Z', { automationTaskId: 't-1' }),
+      start('another run', '2026-01-01T10:07:00Z', { mselRunId: 'dep-1' }),
+      start('by hand', '2026-01-01T10:08:00Z', {
+        source: AutomationRunSource.Manual,
+      }),
+    ];
+
+    expect(latestStart(runs, 'dep-2')?.id).toBe('newest');
+    expect(latestStart([...runs].reverse(), 'dep-2')?.id).toBe('newest');
+    expect(latestStart(runs, undefined)).toBeUndefined();
+  });
+});
+
+describe('autoStart', () => {
+  const timed = (id: string, extra: Partial<AutomationTask> = {}) =>
+    task(id, { triggerCondition: AutomationTrigger.AtEventTime, ...extra });
+  const ran = (
+    id: string,
+    taskId: string,
+    status: AutomationStatus,
+    startedAt?: string,
+  ): AutomationRun => ({
+    ...run(id, taskId, status),
+    startedAt: startedAt ? new Date(startedAt) : undefined,
+  });
+
+  /** Verifies: nothing until a task has started; a run due but not started is not a start. */
+  it('is undefined until a task starts', () => {
+    const runs = new DeploymentRuns(
+      [ran('r-1', 'a', AutomationStatus.Pending)],
+      'dep-2',
+    );
+
+    expect(autoStart([timed('a')], runs)).toBeUndefined();
+  });
+
+  /**
+   * Verifies: it started when its first task did, and completes only once every enabled timed task has a run that
+   * ended and none is still going, a task its outcome triggered included; a disabled task is left out.
+   */
+  it('starts with the first task and completes with the last', () => {
+    const tasks = [
+      timed('a'),
+      timed('b'),
+      task('chained', { triggerCondition: AutomationTrigger.OnSuccess }),
+      timed('off', { enabled: false }),
+    ];
+    const at = (...list: AutomationRun[]) =>
+      autoStart(tasks, new DeploymentRuns(list, 'dep-2'));
+    const a = ran(
+      'r-a',
+      'a',
+      AutomationStatus.Succeeded,
+      '2026-01-01T10:05:00Z',
+    );
+
+    expect(
+      at(a, ran('r-b', 'b', AutomationStatus.Running, '2026-01-01T10:01:00Z')),
+    ).toEqual({
+      startedAt: new Date('2026-01-01T10:01:00Z'),
+      completed: false,
+    });
+    // b has not run yet
+    expect(at(a)?.completed).toBe(false);
+    const b = ran('r-b', 'b', AutomationStatus.Failed, '2026-01-01T10:06:00Z');
+    expect(
+      at(
+        a,
+        b,
+        ran('r-c', 'chained', AutomationStatus.Running, '2026-01-01T10:07:00Z'),
+      )?.completed,
+    ).toBe(false);
+    expect(at(a, b)?.completed).toBe(true);
+  });
+
+  it('says when it started', () => {
+    const at = new Date('2026-01-01T10:05:00Z');
+    expect(autoStartedText(at)).toBe(
+      `Auto Started at ${at.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`,
+    );
   });
 });

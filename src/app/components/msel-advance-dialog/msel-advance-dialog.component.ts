@@ -168,7 +168,7 @@ export class MselAdvanceDialogComponent {
           // the move was made current; what the integrations refused is said here
           this.messages.set(result.messages ?? []);
           this.errorMessage.set(
-            'Started, but not everything could be changed. Close this when you have read why, then move what was refused in its own app; the start is not offered again.',
+            'Started, but not everything could be changed. Close this when you have read why; the row then says Failed start, with Retry to try the change again.',
           );
         }
       },

@@ -763,6 +763,30 @@ describe('SignalRService', () => {
     });
 
     /**
+     * Verifies: an Exercise View page joins and leaves its own group, apart from a Tasks page's, and the group's change
+     * signal reaches the page with the MSEL's id.
+     * Interacts with: FakeHubConnection.invoke ('JoinExerciseView', 'LeaveExerciseView') and trigger, exerciseViewChanged$.
+     * Data: msel-1's Exercise View page; ExerciseViewChanged for msel-1, and ParticipantTasksChanged, which it ignores.
+     */
+    it('joins an Exercise View page and passes on its change signal', async () => {
+      const { service, hub } = await connect();
+      const changed = recordEmissions(service.exerciseViewChanged$);
+
+      service.joinExerciseView('msel-1');
+      hub.trigger('ExerciseViewChanged', 'msel-1');
+      hub.trigger('ParticipantTasksChanged', 'msel-1');
+      service.leaveExerciseView('msel-1');
+
+      expect(hub.invoke).toHaveBeenCalledWith('JoinExerciseView', 'msel-1');
+      expect(hub.invoke).toHaveBeenCalledWith('LeaveExerciseView', 'msel-1');
+      expect(hub.invoke).not.toHaveBeenCalledWith(
+        'JoinParticipantTasks',
+        'msel-1',
+      );
+      expect(changed).toEqual(['msel-1']);
+    });
+
+    /**
      * Verifies: PresenceChanged replaces the list with the state it carries, and the hub is not asked
      * for anything else; there is no greeting back.
      * Interacts with: FakeHubConnection.trigger, SignalRService.actors$.

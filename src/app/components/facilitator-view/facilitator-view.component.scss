@@ -239,6 +239,11 @@ tbody tr {
   font-style: italic;
 }
 
+// a start CITE or Gallery refused, in the theme's error colour
+.failed-start {
+  color: var(--mat-sys-error);
+}
+
 // an event's tasks have the move and group rows' colour (the panel has no background of its own)
 .detail-row > td {
   padding: 0 0 0 48px;

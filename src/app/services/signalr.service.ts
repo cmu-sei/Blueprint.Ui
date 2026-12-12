@@ -115,6 +115,8 @@ export class SignalRService implements OnDestroy {
   readonly actors$ = this.presenceStore.actors$;
   /** The MSELs whose Tasks page was told its tasks or score changed, by id. */
   readonly participantTasksChanged$ = new Subject<string>();
+  /** The MSELs whose Exercise View page was told that what it shows may have changed, by id. */
+  readonly exerciseViewChanged$ = new Subject<string>();
 
   constructor() {
     this.authService.user$
@@ -208,25 +210,48 @@ export class SignalRService implements OnDestroy {
   private readonly participantGroups = new Set<string>();
 
   public joinParticipantTasks(mselId: string) {
-    this.participantGroups.add(mselId);
-    this.joinWhenConnected(mselId);
-  }
-
-  private joinWhenConnected(mselId: string) {
-    if (!this.participantGroups.has(mselId)) return;
-    if (this.hubConnection?.state !== signalR.HubConnectionState.Connected) {
-      setTimeout(() => this.joinWhenConnected(mselId), 500);
-      return;
-    }
-    this.hubConnection.invoke('JoinParticipantTasks', mselId).catch(() => {
-      // the page reads its tasks on load anyway; it only misses live updates
-    });
+    this.joinPageGroup(this.participantGroups, 'ParticipantTasks', mselId);
   }
 
   public leaveParticipantTasks(mselId: string) {
-    this.participantGroups.delete(mselId);
+    this.leavePageGroup(this.participantGroups, 'ParticipantTasks', mselId);
+  }
+
+  /**
+   * Joins a MSEL's Exercise View page group, which is told only that what the page shows may have changed, as the
+   * Tasks page's group is: a participant may not join the MSEL's own group. A reconnect replaces the connection, so
+   * the page joins again then.
+   */
+  private readonly exerciseViewGroups = new Set<string>();
+
+  public joinExerciseView(mselId: string) {
+    this.joinPageGroup(this.exerciseViewGroups, 'ExerciseView', mselId);
+  }
+
+  public leaveExerciseView(mselId: string) {
+    this.leavePageGroup(this.exerciseViewGroups, 'ExerciseView', mselId);
+  }
+
+  private joinPageGroup(groups: Set<string>, name: string, mselId: string) {
+    groups.add(mselId);
+    this.joinWhenConnected(groups, name, mselId);
+  }
+
+  private joinWhenConnected(groups: Set<string>, name: string, mselId: string) {
+    if (!groups.has(mselId)) return;
+    if (this.hubConnection?.state !== signalR.HubConnectionState.Connected) {
+      setTimeout(() => this.joinWhenConnected(groups, name, mselId), 500);
+      return;
+    }
+    this.hubConnection.invoke('Join' + name, mselId).catch(() => {
+      // the page reads what it shows on load anyway; it only misses live updates
+    });
+  }
+
+  private leavePageGroup(groups: Set<string>, name: string, mselId: string) {
+    groups.delete(mselId);
     if (this.hubConnection?.state === signalR.HubConnectionState.Connected) {
-      this.hubConnection.invoke('LeaveParticipantTasks', mselId).catch(() => {
+      this.hubConnection.invoke('Leave' + name, mselId).catch(() => {
         // the server drops the group with the connection
       });
     }
@@ -354,6 +379,9 @@ export class SignalRService implements OnDestroy {
     });
     this.hubConnection.on('ParticipantTasksChanged', (mselId: string) => {
       this.participantTasksChanged$.next(mselId);
+    });
+    this.hubConnection.on('ExerciseViewChanged', (mselId: string) => {
+      this.exerciseViewChanged$.next(mselId);
     });
   }
 

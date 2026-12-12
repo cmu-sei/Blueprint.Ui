@@ -12,7 +12,13 @@ import {
   distinctUntilChanged,
   mergeMap,
   delay,
+  filter,
 } from 'rxjs/operators';
+import {
+  ApplicationArea,
+  SignalRService,
+} from 'src/app/services/signalr.service';
+import { reloadOnReconnect } from 'src/app/services/hub-reconnect.service';
 import { ComnSettingsService, Theme } from '@cmusei/crucible-common';
 import {
   Card,
@@ -114,6 +120,7 @@ export class MselViewComponent implements OnDestroy, ScenarioEventView {
   private uiDataService = inject(UIDataService);
   private http = inject(HttpClient);
   private settingsService = inject(ComnSettingsService);
+  private signalRService = inject(SignalRService);
 
   readonly tabHeight = input<number>(undefined);
   readonly userTheme = input<Theme>(undefined);
@@ -172,7 +179,7 @@ export class MselViewComponent implements OnDestroy, ScenarioEventView {
     this.activatedRoute.params
       .pipe(takeUntil(this.unsubscribe$))
       .subscribe((params) => {
-        const mselId = params['mselid'];
+        const mselId = params['mselid'] as string | undefined;
         if (mselId) {
           this.standaloneMselId = mselId;
           this.mselDataService.loadById(mselId);
@@ -181,6 +188,11 @@ export class MselViewComponent implements OnDestroy, ScenarioEventView {
           this.moveDataService.loadByMsel(mselId);
           this.cardDataService.loadByMsel(mselId);
           this.mselDataService.setActive(mselId);
+          // nor is there a MSEL page to follow the MSEL live: the page is told when what it shows changes
+          this.signalRService
+            .startConnection(ApplicationArea.home)
+            .then(() => this.signalRService.joinExerciseView(mselId))
+            .catch((err) => console.log(err));
           // Call xAPI for viewed event (only on view page, not build page)
           const baseUrl = this.settingsService.settings.ApiUrl.endsWith('/')
             ? this.settingsService.settings.ApiUrl
@@ -190,6 +202,22 @@ export class MselViewComponent implements OnDestroy, ScenarioEventView {
             .subscribe();
         }
       });
+    // on its own route, a change to what the view shows is only signalled, so it is read again; a burst of changes,
+    // as a push makes, is read once
+    this.signalRService.exerciseViewChanged$
+      .pipe(
+        filter((id) => !!this.standaloneMselId && id === this.standaloneMselId),
+        debounceTime(300),
+        takeUntil(this.unsubscribe$),
+      )
+      .subscribe(() => this.loadStandalone(this.standaloneMselId));
+    // a reconnect may have missed signals, and replaced the connection, which joins the page's group again
+    reloadOnReconnect(() => {
+      if (this.standaloneMselId) {
+        this.signalRService.joinExerciseView(this.standaloneMselId);
+        this.loadStandalone(this.standaloneMselId);
+      }
+    });
     // subscribe to the route query parameters.  Used when editing the MSEL and checking the view.
     activatedRoute.queryParamMap
       .pipe(takeUntil(this.unsubscribe$))
@@ -355,6 +383,14 @@ export class MselViewComponent implements OnDestroy, ScenarioEventView {
     }
     this.scenarioEventDataService.updateScenarioEventViewDataValues(this);
     this.scenarioEventDataService.updateScenarioEventViewDisplayedEvents(this);
+  }
+
+  /** What the view shows on its own route, read again. */
+  private loadStandalone(mselId: string) {
+    this.mselDataService.loadById(mselId);
+    this.loadInitialData(mselId);
+    this.moveDataService.loadByMsel(mselId);
+    this.cardDataService.loadByMsel(mselId);
   }
 
   loadInitialData(mselId: string) {
@@ -653,6 +689,9 @@ export class MselViewComponent implements OnDestroy, ScenarioEventView {
   }
 
   ngOnDestroy() {
+    if (this.standaloneMselId) {
+      this.signalRService.leaveExerciseView(this.standaloneMselId);
+    }
     this.unsubscribe$.next(null);
     this.unsubscribe$.complete();
   }

@@ -1,9 +1,9 @@
 // Copyright 2026 Carnegie Mellon University. All Rights Reserved.
 // Released under a MIT (SEI)-style license. See LICENSE.md in the project root for license information.
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { Component, input, output } from '@angular/core';
-import { ComponentFixture } from '@angular/core/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { ActivatedRoute, Params } from '@angular/router';
 import { MatIconModule } from '@angular/material/icon';
@@ -19,6 +19,8 @@ import {
 } from 'src/app/generated/blueprint.api';
 import { PermissionDataService } from 'src/app/data/permission/permission-data.service';
 import { AssessorPageComponent } from './assessor-page.component';
+import { SignalRService } from 'src/app/services/signalr.service';
+import { HubReconnectService } from 'src/app/services/hub-reconnect.service';
 import { activatedRouteStub } from 'src/app/test-utils/activated-route';
 import { renderComponent } from 'src/app/test-utils/render-component';
 import { permissionApiStubs } from 'src/app/test-utils/mock-permission-data.service';
@@ -89,6 +91,11 @@ async function renderAssessorPage(
   // AssessorPageComponent loads the permissions itself in ngOnInit, so the
   // real service is provided over the stubbed endpoint, without priming it.
   const permissionApis = permissionApiStubs({ system: permissions });
+  const signalR = {
+    startConnection: vi.fn(() => Promise.resolve()),
+    join: vi.fn(() => Promise.resolve()),
+    selectMsel: vi.fn(),
+  } satisfies Pick<SignalRService, 'startConnection' | 'join' | 'selectMsel'>;
   const { route } = activatedRouteStub(queryParams);
   const rendered = await renderComponent(AssessorPageComponent, {
     imports: [MatIconModule],
@@ -104,6 +111,7 @@ async function renderAssessorPage(
         useValue: permissionApis.systemPermissions,
       },
       PermissionDataService,
+      { provide: SignalRService, useValue: signalR },
       { provide: ActivatedRoute, useValue: route },
       {
         provide: ComnAuthService,
@@ -115,7 +123,8 @@ async function renderAssessorPage(
     ],
   });
   rendered.fixture.detectChanges();
-  return { ...rendered, apis };
+  await rendered.fixture.whenStable();
+  return { ...rendered, apis, signalR };
 }
 
 function assessorView(
@@ -126,6 +135,27 @@ function assessorView(
 }
 
 describe('AssessorPageComponent', () => {
+  /**
+   * Verifies: the page follows the MSEL live, as the MSEL editor does: it joins the hub and selects the MSEL, whose
+   * broadcasts keep the stores current, and reads everything again after a reconnect, which may have missed some.
+   * Interacts with: SignalRService (stub) startConnection, join, selectMsel; HubReconnectService.announceReconnected.
+   * Data: msel-1, which the user evaluates.
+   */
+  it('follows the MSEL live, and reads it again after a reconnect', async () => {
+    const { apis, signalR } = await renderAssessorPage({
+      myRoles: roles(MselRole.Evaluator),
+    });
+
+    expect(signalR.join).toHaveBeenCalled();
+    expect(signalR.selectMsel).toHaveBeenCalledWith('msel-1');
+    expect(apis.msel.getMsel).toHaveBeenCalledTimes(1);
+
+    TestBed.inject(HubReconnectService).announceReconnected();
+
+    expect(apis.msel.getMsel).toHaveBeenCalledTimes(2);
+    expect(apis.scenarioEvent.getScenarioEventsByMsel).toHaveBeenCalledTimes(2);
+  });
+
   /**
    * Verifies: the page loads the MSEL and its user roles, and with CreateMsels shows the assessor view with checkbox editing.
    * Interacts with: the MSEL endpoints (stubs), real PermissionDataService over SystemPermissionsService (stub), AssessorViewStub input.

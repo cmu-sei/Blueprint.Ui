@@ -3,6 +3,7 @@
 
 import { Component, DestroyRef, inject, input, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { MatButton, MatIconButton } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
@@ -10,7 +11,6 @@ import { MatIcon } from '@angular/material/icon';
 import {
   MatFormField,
   MatInput,
-  MatLabel,
   MatSuffix,
 } from '@angular/material/input';
 import { MatSlideToggle } from '@angular/material/slide-toggle';
@@ -25,6 +25,7 @@ import {
   AutomationRunKind,
   AutomationStatus,
   AutomationTask,
+  AutomationTrigger,
   Card,
   DataField,
   DataValue,
@@ -63,8 +64,12 @@ import { TeamQuery } from 'src/app/data/team/team.query';
 import { UIDataService } from 'src/app/data/ui/ui-data.service';
 import { UserQuery } from 'src/app/data/user/user.query';
 import {
+  AutoStart,
+  autoStart,
+  autoStartedText,
   DeploymentRuns,
   eventAutomationSummary,
+  latestStart,
   formatOffset,
   groupState,
   manualTasksOf,
@@ -112,10 +117,10 @@ import { DurationViewComponent } from '../shared/duration-view/duration-view.com
     MatIcon,
     MatIconButton,
     MatInput,
-    MatLabel,
     MatSlideToggle,
     MatSuffix,
     MatTooltip,
+    NgTemplateOutlet,
   ],
   templateUrl: './facilitator-view.component.html',
   styleUrls: ['./facilitator-view.component.scss'],
@@ -182,6 +187,7 @@ export class FacilitatorViewComponent implements ScenarioEventView {
   readonly filterChange = new Subject<string>();
   readonly now = signal(new Date());
   readonly pausing = signal(false);
+  readonly retrying = signal(false);
   readonly errorMessage = signal('');
   private positionsChanged = new Subject<void>();
   private executionMselId = '';
@@ -413,7 +419,50 @@ export class FacilitatorViewComponent implements ScenarioEventView {
       this.exerciseRuns,
       this.execution?.mselRunId,
     );
+    this.lastStart = latestStart(this.exerciseRuns, this.execution?.mselRunId);
     this.rescore();
+  }
+
+  /** The record of the start that made the current move and group current; see latestStart. */
+  private lastStart: AutomationRun | undefined;
+
+  /** Whether CITE or Gallery refused part of the start of the current move or group. */
+  get startFailed(): boolean {
+    return this.lastStart?.status === AutomationStatus.Failed;
+  }
+
+  /** What the integrations said about the start of the current move or group, which "Failed start" shows on hover. */
+  get startDetail(): string {
+    return this.lastStart?.statusDetail ?? '';
+  }
+
+  /**
+   * Starts the current move or group again, to retry what CITE or Gallery refused. Its tasks are not run again: the
+   * first start ran them. The API keeps the time the move or group first started.
+   */
+  retryStart(event?: Event) {
+    event?.stopPropagation();
+    const move = this.currentMove;
+    if (move == null || this.retrying()) return;
+    const group = this.currentGroup ?? 0;
+    this.retrying.set(true);
+    this.errorMessage.set('');
+    (group === 0
+      ? this.executionData.startMove(this.msel.id, move, [])
+      : this.executionData.startGroup(this.msel.id, move, group, [])
+    )
+      .pipe(take(1))
+      .subscribe({
+        next: () => this.retrying.set(false),
+        error: () => {
+          this.retrying.set(false);
+          this.errorMessage.set(
+            group === 0
+              ? `Move ${move} could not be started again.`
+              : `Move ${move} Group ${group} could not be started again.`,
+          );
+        },
+      });
   }
   private rescore() {
     this.scoring = scoreTasks(this.allTasks, this.deploymentRuns);
@@ -547,9 +596,13 @@ export class FacilitatorViewComponent implements ScenarioEventView {
     return this.currentMoveStatus;
   }
 
-  /** When a move still to come is scheduled; nothing for the current move (its status says when it started) or a completed one. */
+  /**
+   * When a move still to come is scheduled; nothing for the current move (its status says when it started), a
+   * completed one, or one whose timed tasks have begun on their own.
+   */
   moveTiming(moveNumber: number): string {
     if (moveState(moveNumber, this.position) !== 'upcoming') return '';
+    if (this.moveAutoStart(moveNumber)) return '';
     const move = this.moveList.find((m) => +m.moveNumber === moveNumber);
     if (!move) return '';
     const at = new Date(
@@ -608,16 +661,60 @@ export class FacilitatorViewComponent implements ScenarioEventView {
   }
 
   /**
-   * A group after the first in the current move offers Start when starting it moves Gallery or it has tasks to run; a
-   * group start leaves CITE alone. Group 0 has none: Start Move starts it. A later move's groups wait for its Start
-   * Move, so a group start can't skip the move's CITE change and group 0.
+   * A group after the first offers Start when starting it moves Gallery or it has tasks to run; a group start leaves
+   * CITE alone. Group 0 has none: Start Move starts it. A group waits for its move to be current, so a group start
+   * can't skip the move's CITE change and group 0, unless the move's start would do nothing, and so offers none.
    */
   canStartGroup(row: MselSectionRow): boolean {
     return (
       +row.groupNumber !== 0 &&
-      this.moveStateOf(row.moveNumber) === 'current' &&
+      (this.moveStateOf(row.moveNumber) === 'current' ||
+        !this.canStartMove(row.moveNumber)) &&
       (this.hasGallery || this.hasTasks(row.moveNumber, row.groupNumber))
     );
+  }
+
+  /**
+   * A move or group that runs on its own: it has enabled At Event Time tasks, no enabled manual task, and a start
+   * would move neither CITE (a move's start) nor Gallery, so it offers no Start.
+   */
+  private runsOnItsOwn(tasks: AutomationTask[], movesCite: boolean): boolean {
+    const enabled = tasks.filter((t) => t.enabled);
+    return (
+      !(movesCite && this.hasCite) &&
+      !this.hasGallery &&
+      enabled.some(
+        (t) => t.triggerCondition === AutomationTrigger.AtEventTime,
+      ) &&
+      !enabled.some((t) => t.triggerCondition === AutomationTrigger.Manual)
+    );
+  }
+
+  private tasksOf(moveNumber: number, groupNumber?: number): AutomationTask[] {
+    return this.eventIdsOf(moveNumber, groupNumber).flatMap(
+      (id) => this.tasksByEvent.get(id) ?? [],
+    );
+  }
+
+  /** Where a move that runs on its own stands once its first task has started; undefined otherwise. */
+  moveAutoStart(moveNumber: number): AutoStart | undefined {
+    const tasks = this.tasksOf(moveNumber);
+    return this.runsOnItsOwn(tasks, true)
+      ? autoStart(tasks, this.deploymentRuns)
+      : undefined;
+  }
+
+  /** Where a group that runs on its own stands once its first task has started; undefined otherwise. */
+  groupAutoStart(row: MselSectionRow): AutoStart | undefined {
+    const tasks = this.tasksOf(row.moveNumber, row.groupNumber);
+    return this.runsOnItsOwn(tasks, false)
+      ? autoStart(tasks, this.deploymentRuns)
+      : undefined;
+  }
+
+  /** "Auto Started at 02:00 PM", for a move or group whose timed tasks have begun. */
+  autoStartedText(auto: AutoStart): string {
+    return autoStartedText(auto.startedAt);
   }
 
   groupWaiting(row: MselSectionRow): number {

@@ -3,6 +3,7 @@
 
 import {
   AutomationRun,
+  AutomationRunSource,
   AutomationStatus,
   AutomationTask,
   AutomationTrigger,
@@ -317,9 +318,74 @@ export function scoreTasks(
 export function startedText(
   startedAt: Date | string | null | undefined,
 ): string {
-  return startedAt
-    ? ` · started ${new Date(startedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
-    : '';
+  return startedAt ? ` · started ${clockTime(startedAt)}` : '';
+}
+
+/** A time as the Facilitator View says it: "02:00 PM". */
+function clockTime(at: Date | string): string {
+  return new Date(at).toLocaleTimeString([], {
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
+/**
+ * The record of the latest Start Move or Start Group of the MSEL run, mselRunId: the run a start writes, which has no
+ * task. Every start moves the MSEL to the move and group it started, so this is the start of the current one; it
+ * failed when an integration refused the change.
+ */
+export function latestStart(
+  runs: AutomationRun[],
+  mselRunId: string | null | undefined,
+): AutomationRun | undefined {
+  const created = (r: AutomationRun) =>
+    r.dateCreated ? new Date(r.dateCreated).valueOf() : 0;
+  return runs
+    .filter(
+      (r) =>
+        !!mselRunId &&
+        r.mselRunId === mselRunId &&
+        !r.automationTaskId &&
+        r.source === AutomationRunSource.GroupStart,
+    )
+    .reduce<AutomationRun | undefined>(
+      (latest, r) => (!latest || created(r) > created(latest) ? r : latest),
+      undefined,
+    );
+}
+
+/** How a move or group that runs on its own stands: when its first task started, and whether all have ended. */
+export interface AutoStart {
+  startedAt: Date;
+  completed: boolean;
+}
+
+/**
+ * Where a move's or group's timed tasks are, from their runs in the MSEL run: undefined until the first of its tasks
+ * starts; completed once every enabled At Event Time task has a run that ended and none of its tasks is still going.
+ */
+export function autoStart(
+  tasks: AutomationTask[],
+  runs: DeploymentRuns,
+): AutoStart | undefined {
+  const enabled = tasks.filter((t) => t.enabled);
+  const taskRuns = enabled.flatMap((t) => runs.byTask.get(t.id) ?? []);
+  const starts = taskRuns
+    .filter((r) => !!r.startedAt)
+    .map((r) => new Date(r.startedAt).valueOf());
+  if (starts.length === 0) return undefined;
+  const timedEnded = enabled
+    .filter((t) => t.triggerCondition === AutomationTrigger.AtEventTime)
+    .every((t) => isFinal(runs.latest(t.id)?.status));
+  return {
+    startedAt: new Date(Math.min(...starts)),
+    completed: timedEnded && taskRuns.every((r) => isFinal(r.status)),
+  };
+}
+
+/** "Auto Started at 02:00 PM": a move or group whose timed tasks have begun. */
+export function autoStartedText(startedAt: Date | string): string {
+  return `Auto Started at ${clockTime(startedAt)}`;
 }
 
 /** "Current · started 10:45", or "Current" before the start time is known. */

@@ -12,6 +12,7 @@ import {
   AutomationPausedForm,
   AutomationRun,
   AutomationRunKind,
+  AutomationRunSource,
   AutomationStatus,
   AutomationTask,
   AutomationTrigger,
@@ -20,6 +21,7 @@ import {
   EventType,
   Move,
   Msel,
+  MselAdvanceResult,
   MselExecution,
   MselExecutionService,
   MselItemStatus,
@@ -224,6 +226,7 @@ async function renderView(
     firstExecution?: Observable<MselExecution>;
     /** Changes to the server's execution, as every read answers it. */
     execution?: Partial<MselExecution>;
+    runs?: AutomationRun[];
   } = {},
 ) {
   const {
@@ -235,6 +238,7 @@ async function renderView(
     mselLater = false,
     firstExecution,
     execution = {},
+    runs = RUNS,
   } = options;
   const executionApi = {
     getMselExecution: vi.fn(() =>
@@ -243,6 +247,20 @@ async function renderView(
     setMselAutomationPaused: vi.fn<
       (id: string, form?: AutomationPausedForm) => Observable<MselExecution>
     >(() => of({ ...structuredClone(EXECUTION), automationPaused: true })),
+    startMselMove: vi.fn(() =>
+      of<MselAdvanceResult>({
+        execution: { ...structuredClone(EXECUTION), ...execution },
+        succeeded: true,
+        messages: [],
+      }),
+    ),
+    startMselGroup: vi.fn(() =>
+      of<MselAdvanceResult>({
+        execution: { ...structuredClone(EXECUTION), ...execution },
+        succeeded: true,
+        messages: [],
+      }),
+    ),
   } satisfies ApiStub<MselExecutionService>;
   if (firstExecution)
     executionApi.getMselExecution.mockReturnValueOnce(firstExecution);
@@ -291,7 +309,7 @@ async function renderView(
         },
       ]),
       seeded(AutomationTaskStore, tasks),
-      seeded(AutomationRunStore, RUNS),
+      seeded(AutomationRunStore, runs),
     ],
     inputs: { canFacilitate, loggedInUserId: 'user-me' },
   });
@@ -589,6 +607,249 @@ describe('FacilitatorViewComponent', () => {
       'Event 3 › 1. Notify Blue',
       'Event 3 › 2. Deface',
     ]);
+  });
+
+  /** The record a Start Move or Start Group writes: a run with no task, which says whether CITE and Gallery moved. */
+  const startRecord = (
+    id: string,
+    status: AutomationStatus,
+    at: string,
+    mselRunId = 'dep-1',
+  ): AutomationRun => ({
+    id,
+    mselId: 'msel-1',
+    automationTaskId: null,
+    kind: AutomationRunKind.Exercise,
+    source: AutomationRunSource.GroupStart,
+    mselRunId,
+    status,
+    statusDetail:
+      status === AutomationStatus.Failed
+        ? 'The CITE evaluation could not be moved: CITE is down (status 503)'
+        : 'The CITE evaluation is at move 1.',
+    dateCreated: new Date(at),
+    results: [],
+  });
+
+  /**
+   * Verifies: when CITE or Gallery refused part of the start of the current move, the move and its group 0 say "Failed
+   * start" where they would say Current, with what was refused on hover; the move offers Retry, which starts the move
+   * again without its tasks. A later start that succeeded, or a failed one of another MSEL run, says Current.
+   * Interacts with: latestStart, startFailed, retryStart, MselExecutionService.startMselMove (stub).
+   * Data: the exercise at move 1 group 0; its start record failed.
+   */
+  describe('a start CITE or Gallery refused', () => {
+    it('says Failed start on the move and its group 0, and retries the move', async () => {
+      const { executionApi } = await renderView({
+        runs: [
+          ...RUNS,
+          startRecord(
+            'start-1',
+            AutomationStatus.Failed,
+            '2026-01-01T10:15:00Z',
+          ),
+        ],
+      });
+      const user = userEvent.setup();
+
+      expect(screen.getAllByText('Failed start')).toHaveLength(2);
+      expect(
+        within(rowOf('Move 1')).getByText('Failed start'),
+      ).toBeInTheDocument();
+      expect(screen.queryByText(/^Current/)).not.toBeInTheDocument();
+      const retry = screen.getByRole('button', { name: 'Retry Start Move 1' });
+      expect(screen.getAllByRole('button', { name: /^Retry/ })).toEqual([
+        retry,
+      ]);
+
+      await user.click(retry);
+      expect(executionApi.startMselMove).toHaveBeenCalledWith('msel-1', 1, {
+        runTaskIds: [],
+      });
+      expect(executionApi.startMselGroup).not.toHaveBeenCalled();
+    });
+
+    it('retries a group start in its group', async () => {
+      const { executionApi } = await renderView({
+        execution: { currentGroupNumber: n(1) },
+        runs: [
+          ...RUNS,
+          startRecord(
+            'start-1',
+            AutomationStatus.Failed,
+            '2026-01-01T10:20:00Z',
+          ),
+        ],
+      });
+
+      expect(
+        within(rowOf('Group 1')).getByText('Failed start'),
+      ).toBeInTheDocument();
+      expect(within(rowOf('Move 1')).getByText(/^Current/)).toBeInTheDocument();
+      await userEvent
+        .setup()
+        .click(
+          screen.getByRole('button', { name: 'Retry Start Move 1 Group 1' }),
+        );
+      expect(executionApi.startMselGroup).toHaveBeenCalledWith('msel-1', 1, 1, {
+        runTaskIds: [],
+      });
+    });
+
+    it('says Current once a later start succeeded, and ignores another MSEL run', async () => {
+      await renderView({
+        runs: [
+          ...RUNS,
+          startRecord(
+            'start-1',
+            AutomationStatus.Failed,
+            '2026-01-01T10:15:00Z',
+          ),
+          startRecord(
+            'start-2',
+            AutomationStatus.Succeeded,
+            '2026-01-01T10:16:00Z',
+          ),
+          startRecord(
+            'old',
+            AutomationStatus.Failed,
+            '2026-01-01T10:30:00Z',
+            'dep-0',
+          ),
+        ],
+      });
+
+      expect(screen.queryByText('Failed start')).not.toBeInTheDocument();
+      expect(within(rowOf('Move 1')).getByText(/^Current/)).toBeInTheDocument();
+    });
+
+    it('offers no Retry to a read-only role', async () => {
+      await renderView({
+        canFacilitate: false,
+        runs: [
+          ...RUNS,
+          startRecord(
+            'start-1',
+            AutomationStatus.Failed,
+            '2026-01-01T10:15:00Z',
+          ),
+        ],
+      });
+
+      expect(screen.getAllByText('Failed start')).toHaveLength(2);
+      expect(
+        screen.queryByRole('button', { name: /^Retry/ }),
+      ).not.toBeInTheDocument();
+    });
+  });
+
+  /**
+   * Verifies: a move or group with timed tasks and no manual one, whose start would move neither CITE nor Gallery, says
+   * "Auto Started at …" once its first task starts, in place of its schedule, and Completed once they have all ended.
+   * A move with manual tasks still offers Start.
+   * Interacts with: moveAutoStart, groupAutoStart, autoStart, moveTiming.
+   * Data: no move started, no CITE or Gallery; move 1 has only Phishing wave's At Event Time task t-1, move 2 two
+   * manual tasks.
+   */
+  describe('a move that runs on its own', () => {
+    const NO_INTEGRATIONS = {
+      msel: { ...NOT_STARTED.msel, useGallery: false },
+      execution: NOT_STARTED.execution,
+    };
+    const run = (status: AutomationStatus): AutomationRun => ({
+      ...RUNS[0],
+      status,
+      startedAt: new Date('2026-01-01T10:15:00Z'),
+    });
+    const at = new Date('2026-01-01T10:15:00Z').toLocaleTimeString([], {
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+
+    it('says nothing before its first task starts', async () => {
+      await renderView({ ...NO_INTEGRATIONS, runs: [] });
+
+      expect(
+        within(rowOf('Move 1')).getByText(/^Scheduled/),
+      ).toBeInTheDocument();
+      expect(screen.queryByText(/^Auto Started/)).not.toBeInTheDocument();
+    });
+
+    it('says when its first task started', async () => {
+      await renderView({
+        ...NO_INTEGRATIONS,
+        runs: [run(AutomationStatus.Running)],
+      });
+
+      expect(
+        within(rowOf('Move 1')).getByText(`Auto Started at ${at}`),
+      ).toBeInTheDocument();
+      expect(
+        within(rowOf('Move 1')).queryByText(/^Scheduled/),
+      ).not.toBeInTheDocument();
+      // move 1's group 0 holds the task; its group 1 has none
+      expect(screen.getAllByText(`Auto Started at ${at}`)).toHaveLength(2);
+      expect(
+        screen.getByRole('button', { name: 'Start Move 2' }),
+      ).toBeInTheDocument();
+    });
+
+    it('says Completed once its tasks have ended', async () => {
+      await renderView({
+        ...NO_INTEGRATIONS,
+        runs: [run(AutomationStatus.Succeeded)],
+      });
+
+      expect(
+        within(rowOf('Move 1')).getByText('Completed'),
+      ).toBeInTheDocument();
+      expect(screen.queryByText(/^Auto Started/)).not.toBeInTheDocument();
+    });
+
+    it('is a move to start once the MSEL moves Gallery', async () => {
+      await renderView({
+        ...NOT_STARTED,
+        msel: { ...NOT_STARTED.msel, useGallery: true },
+        runs: [run(AutomationStatus.Running)],
+      });
+
+      expect(screen.queryByText(/^Auto Started/)).not.toBeInTheDocument();
+      expect(
+        screen.getByRole('button', { name: 'Start Move 1' }),
+      ).toBeInTheDocument();
+    });
+  });
+
+  /**
+   * Verifies: a group whose move's start would do nothing, and so offers no Start Move, can be started before its
+   * move is current: otherwise nothing could start it.
+   * Interacts with: canStartGroup, canStartMove.
+   * Data: no move started, no CITE or Gallery; move 1's group 0 has only t-1, at event time; its group 1 gains the
+   * manual task Collect logs.
+   */
+  it('lets a group start when its move has nothing to start', async () => {
+    await renderView({
+      msel: { ...NOT_STARTED.msel, useGallery: false },
+      execution: NOT_STARTED.execution,
+      tasks: [
+        ...TASKS,
+        {
+          id: 't-5',
+          mselId: 'msel-1',
+          scenarioEventId: 'se-2',
+          displayOrder: 1,
+          name: 'Collect logs',
+          enabled: true,
+          triggerCondition: AutomationTrigger.Manual,
+        },
+      ],
+    });
+
+    expect(
+      screen
+        .queryAllByRole('button', { name: /^Start (Move|Group) \d+$/ })
+        .map((b) => b.textContent?.trim()),
+    ).toEqual(['Start Group 1', 'Start Move 2']);
   });
 
   describe("offers each start its own group's manual tasks", () => {

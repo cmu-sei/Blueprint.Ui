@@ -216,18 +216,37 @@ Released under a MIT (SEI)-style license. See LICENSE.md in the project root for
                 <div class="section-header-content">
                   <mat-icon fontIcon="mdi-folder-outline" aria-hidden="true" />
                   <span class="section-label">Move {{ row.moveNumber }}</span>
-                  <!-- a move starts once: Start Move until it does, then Current, then Completed once the next starts -->
+                  <!-- a move starts once: Start Move until it does, then Current, then Completed once the next starts. A
+                       start CITE or Gallery refused says so, with Retry; a move that runs on its own, with only timed
+                       tasks, says when they began and when they all ended -->
                   @switch (moveStateOf(row.moveNumber)) {
                     @case ('current') {
-                      <span class="section-status">{{
-                        currentMoveStatus
-                      }}</span>
+                      @if (startFailed && (currentGroup ?? 0) === 0) {
+                        <ng-container
+                          *ngTemplateOutlet="
+                            failedStart;
+                            context: {
+                              retry: true,
+                              name: 'Start Move ' + row.moveNumber,
+                            }
+                          "
+                        />
+                      } @else {
+                        <span class="section-status">{{
+                          currentMoveStatus
+                        }}</span>
+                      }
                     }
                     @case ('completed') {
                       <span class="section-status">Completed</span>
                     }
                     @default {
-                      @if (canAct && canStartMove(row.moveNumber)) {
+                      @let auto = moveAutoStart(row.moveNumber);
+                      @if (auto) {
+                        <span class="section-status">{{
+                          auto.completed ? 'Completed' : autoStartedText(auto)
+                        }}</span>
+                      } @else if (canAct && canStartMove(row.moveNumber)) {
                         <button
                           matButton="outlined"
                           type="button"
@@ -263,15 +282,37 @@ Released under a MIT (SEI)-style license. See LICENSE.md in the project root for
                        Completed once a later group or move starts -->
                   @switch (groupState(row)) {
                     @case ('current') {
-                      <span class="section-status">{{
-                        currentGroupStatus
-                      }}</span>
+                      @if (startFailed) {
+                        <!-- group 0's start is its move's, whose row has the Retry -->
+                        <ng-container
+                          *ngTemplateOutlet="
+                            failedStart;
+                            context: {
+                              retry: +row.groupNumber !== 0,
+                              name:
+                                'Start Move ' +
+                                row.moveNumber +
+                                ' Group ' +
+                                row.groupNumber,
+                            }
+                          "
+                        />
+                      } @else {
+                        <span class="section-status">{{
+                          currentGroupStatus
+                        }}</span>
+                      }
                     }
                     @case ('completed') {
                       <span class="section-status">Completed</span>
                     }
                     @default {
-                      @if (canAct && canStartGroup(row)) {
+                      @let auto = groupAutoStart(row);
+                      @if (auto) {
+                        <span class="section-status">{{
+                          auto.completed ? 'Completed' : autoStartedText(auto)
+                        }}</span>
+                      } @else if (canAct && canStartGroup(row)) {
                         <button
                           matButton="outlined"
                           type="button"
@@ -382,3 +423,26 @@ Released under a MIT (SEI)-style license. See LICENSE.md in the project root for
     </table>
   </div>
 </div>
+
+<!-- the start of the current move or group, which CITE or Gallery refused in part: what they said shows on hover, and
+     Retry starts it again -->
+<ng-template #failedStart let-retry="retry" let-name="name">
+  <span
+    class="section-status failed-start"
+    tabindex="0"
+    [matTooltip]="startDetail"
+    >Failed start</span
+  >
+  @if (retry && canAct) {
+    <button
+      matButton="outlined"
+      type="button"
+      [disabled]="retrying()"
+      [attr.aria-label]="'Retry ' + name"
+      (click)="retryStart($event)"
+    >
+      <mat-icon fontIcon="mdi-refresh" aria-hidden="true" />
+      Retry
+    </button>
+  }
+</ng-template>
