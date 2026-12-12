@@ -1,0 +1,448 @@
+<!--
+Copyright 2026 Carnegie Mellon University. All Rights Reserved.
+Released under a MIT (SEI)-style license. See LICENSE.md in the project root for license information.
+-->
+<div class="container">
+  <div class="facilitator-summary">
+    <!-- the Assessor View's tools: the search row's toggle, then expand and collapse every event -->
+    <div class="summary-buttons">
+      <button
+        matIconButton
+        type="button"
+        (click)="setSearch(!showSearch)"
+        [attr.aria-label]="showSearch ? 'Clear Search' : 'Search Events'"
+        [attr.aria-expanded]="showSearch"
+        [matTooltip]="showSearch ? 'Clear Search' : 'Search Events'"
+      >
+        <mat-icon
+          [fontIcon]="
+            showSearch ? 'mdi-filter-off-outline' : 'mdi-filter-outline'
+          "
+        />
+      </button>
+      <button
+        matIconButton
+        type="button"
+        (click)="expandAll()"
+        [disabled]="isFullyExpanded"
+        aria-label="Expand All"
+        matTooltip="Expand All"
+      >
+        <mat-icon fontIcon="mdi-arrow-expand-vertical" />
+      </button>
+      <button
+        matIconButton
+        type="button"
+        (click)="collapseAll()"
+        [disabled]="isFullyCollapsed"
+        aria-label="Collapse All"
+        matTooltip="Collapse All"
+      >
+        <mat-icon fontIcon="mdi-arrow-collapse-vertical" />
+      </button>
+    </div>
+    <!-- what is announced as it changes: the status, not the buttons -->
+    <div class="summary-status" aria-live="polite">
+      <span class="summary-now">
+        @if (currentMove != null) {
+          Now: Move {{ currentMove }} · Group {{ currentGroup ?? 0
+          }}{{ startedText }}
+        } @else {
+          Not started
+        }
+      </span>
+      <app-automation-status-chip
+        status="Failed"
+        [label]="counts.failed + ' failed'"
+      />
+      <app-automation-status-chip
+        status="Running"
+        [label]="counts.running + ' running'"
+      />
+      <app-automation-status-chip
+        status="Pending"
+        [label]="counts.waiting + ' waiting'"
+      />
+      @if (scoring.score > 0) {
+        <span class="summary-now"
+          >Score {{ scoring.scoreEarned }}/{{ scoring.score }}</span
+        >
+      }
+      @if (next; as n) {
+        <span class="summary-next">Next: {{ n.label }} ({{ n.detail }})</span>
+      }
+      @if (isPaused) {
+        <span class="summary-paused">Automation is paused</span>
+      }
+    </div>
+    @if (canAct) {
+      <button
+        matButton="outlined"
+        type="button"
+        class="summary-pause"
+        (click)="togglePause()"
+        [disabled]="pausing()"
+      >
+        <mat-icon
+          [fontIcon]="isPaused ? 'mdi-play' : 'mdi-pause'"
+          aria-hidden="true"
+        />
+        {{ isPaused ? 'Resume Automation' : 'Pause Automation' }}
+      </button>
+    }
+  </div>
+  @if (msel.status !== 'Deployed') {
+    <p class="facilitator-note">
+      This MSEL is not deployed. Its tasks run once it is pushed; until then
+      test them from the Scenario Events tab.
+    </p>
+  } @else if (!canFacilitate()) {
+    <p class="facilitator-note">
+      You can follow the exercise here. Only a Facilitator or Owner can start
+      moves and run tasks.
+    </p>
+  }
+  @if (errorMessage()) {
+    <p role="alert" class="facilitator-error">{{ errorMessage() }}</p>
+  }
+  @if (facilitatorDataFields.length === 0) {
+    <p class="facilitator-note">
+      No data field is marked "Facilitate", so only the events' places and
+      automation are shown.
+      @if (!standalone()) {
+        Mark the fields to show here on the Data Fields tab.
+      } @else if (canChooseFields()) {
+        <button matButton type="button" (click)="openDataFields()">
+          Open Data Fields
+        </button>
+      }
+    </p>
+  }
+
+  <!-- hidden until the filter button opens it, as on the Assessor View -->
+  @if (showSearch) {
+    <div class="facilitator-filters">
+      <!-- the Exercise View's search control -->
+      <span class="search-control">
+        <span class="search-label">Search</span>
+        <mat-form-field class="search-field" subscriptSizing="dynamic">
+          <input
+            matInput
+            class="search-input"
+            [(ngModel)]="filterString"
+            (ngModelChange)="filterChange.next($event)"
+            placeholder="Search"
+            aria-label="Search"
+          />
+          @if (filterString) {
+            <button
+              matIconButton
+              matSuffix
+              type="button"
+              (click)="applyFilter('')"
+              aria-label="Clear Search"
+            >
+              <mat-icon
+                class="clear-search-icon"
+                fontIcon="mdi-close-circle-outline"
+              />
+            </button>
+          }
+        </mat-form-field>
+      </span>
+      <mat-slide-toggle
+        [checked]="onlyEventsWithTasks"
+        (change)="setOnlyEventsWithTasks($event.checked)"
+        >Only events with tasks</mat-slide-toggle
+      >
+    </div>
+  }
+
+  <div class="tableFixHead">
+    <table>
+      <thead>
+        <tr>
+          <th class="row-num-col">#</th>
+          @if (msel.showMoveOnFacilitatorView) {
+            <th>Move</th>
+          }
+          @if (msel.showGroupOnFacilitatorView) {
+            <th>Group</th>
+          }
+          @if (msel.showTimeOnFacilitatorView) {
+            <th>
+              <div class="time-header-content">
+                <button
+                  matIconButton
+                  type="button"
+                  (click)="setRealTime(!showRealTime)"
+                  [attr.aria-label]="
+                    showRealTime
+                      ? 'Switch to Delta Time'
+                      : 'Switch to Real Time'
+                  "
+                  [disabled]="!msel.startTime"
+                >
+                  <mat-icon
+                    [fontIcon]="
+                      showRealTime
+                        ? 'mdi-clock-time-four-outline'
+                        : 'mdi-timer-outline'
+                    "
+                  />
+                </button>
+                <span>Execution Time</span>
+              </div>
+            </th>
+          }
+          @if (msel.showIntegrationTargetOnFacilitatorView) {
+            <th>Integration Target</th>
+          }
+          <th>Automation</th>
+          @for (df of facilitatorDataFields; track df.id) {
+            <th>{{ df.name }}</th>
+          }
+        </tr>
+      </thead>
+      <tbody>
+        @let rows = displayRows;
+        @for (
+          row of rows;
+          track row.type + (row.event?.id ?? row.groupKey ?? row.moveNumber)
+        ) {
+          @if (row.type === 'move') {
+            <tr class="move-header-row">
+              <td [attr.colspan]="columnCount">
+                <div class="section-header-content">
+                  <mat-icon fontIcon="mdi-folder-outline" aria-hidden="true" />
+                  <span class="section-label">Move {{ row.moveNumber }}</span>
+                  <!-- a move starts once: Start Move until it does, then Current, then Completed once the next starts. A
+                       start CITE or Gallery refused says so, with Retry; a move that runs on its own, with only timed
+                       tasks, says when they began and when they all ended -->
+                  @switch (moveStateOf(row.moveNumber)) {
+                    @case ('current') {
+                      @if (startFailed && (currentGroup ?? 0) === 0) {
+                        <ng-container
+                          *ngTemplateOutlet="
+                            failedStart;
+                            context: {
+                              retry: true,
+                              name: 'Start Move ' + row.moveNumber,
+                            }
+                          "
+                        />
+                      } @else {
+                        <span class="section-status">{{
+                          currentMoveStatus
+                        }}</span>
+                      }
+                    }
+                    @case ('completed') {
+                      <span class="section-status">Completed</span>
+                    }
+                    @default {
+                      @let auto = moveAutoStart(row.moveNumber);
+                      @if (auto) {
+                        <span class="section-status">{{
+                          auto.completed ? 'Completed' : autoStartedText(auto)
+                        }}</span>
+                      } @else if (canAct && canStartMove(row.moveNumber)) {
+                        <button
+                          matButton="outlined"
+                          type="button"
+                          (click)="startMove(row.moveNumber, $event)"
+                        >
+                          <mat-icon fontIcon="mdi-play" aria-hidden="true" />
+                          Start Move {{ row.moveNumber }}
+                        </button>
+                      }
+                    }
+                  }
+                  <span class="section-description">{{
+                    moveDescription(row.moveNumber)
+                  }}</span>
+                  <span class="section-status">{{
+                    moveTiming(row.moveNumber)
+                  }}</span>
+                </div>
+              </td>
+            </tr>
+          }
+          <!-- group 0 has a row, but no Start Group: Start Move starts it (canStartGroup) -->
+          @if (row.type === 'group') {
+            <tr class="group-header-row">
+              <td [attr.colspan]="columnCount">
+                <div class="section-header-content">
+                  <mat-icon
+                    fontIcon="mdi-folder-table-outline"
+                    aria-hidden="true"
+                  />
+                  <span class="section-label">Group {{ row.groupNumber }}</span>
+                  <!-- like a move: Start Group until it starts (never on group 0, which Start Move starts), then Current, then
+                       Completed once a later group or move starts -->
+                  @switch (groupState(row)) {
+                    @case ('current') {
+                      @if (startFailed) {
+                        <!-- group 0's start is its move's, whose row has the Retry -->
+                        <ng-container
+                          *ngTemplateOutlet="
+                            failedStart;
+                            context: {
+                              retry: +row.groupNumber !== 0,
+                              name:
+                                'Start Move ' +
+                                row.moveNumber +
+                                ' Group ' +
+                                row.groupNumber,
+                            }
+                          "
+                        />
+                      } @else {
+                        <span class="section-status">{{
+                          currentGroupStatus
+                        }}</span>
+                      }
+                    }
+                    @case ('completed') {
+                      <span class="section-status">Completed</span>
+                    }
+                    @default {
+                      @let auto = groupAutoStart(row);
+                      @if (auto) {
+                        <span class="section-status">{{
+                          auto.completed ? 'Completed' : autoStartedText(auto)
+                        }}</span>
+                      } @else if (canAct && canStartGroup(row)) {
+                        <button
+                          matButton="outlined"
+                          type="button"
+                          (click)="startGroup(row, $event)"
+                        >
+                          <mat-icon fontIcon="mdi-play" aria-hidden="true" />
+                          Start Group {{ row.groupNumber }}
+                        </button>
+                      }
+                    }
+                  }
+                  @if (groupWaiting(row) > 0) {
+                    <app-automation-status-chip
+                      status="Pending"
+                      [label]="groupWaiting(row) + ' tasks waiting'"
+                    />
+                  }
+                </div>
+              </td>
+            </tr>
+          }
+          @if (row.type === 'event') {
+            <!-- only an event with tasks opens, there being nothing else to show: a click on its row, or Enter or Space
+                 once it has the focus, opens it -->
+            @let expandable = eventTasks(row.event).length > 0;
+            <tr
+              class="event-row"
+              [class.expandable]="expandable"
+              [style]="getRowStyle(row.event)"
+              (click)="toggleEventRow(row.event)"
+              [attr.tabindex]="expandable ? 0 : null"
+              [attr.aria-expanded]="
+                expandable ? sections.eventIds.has(row.event.id) : null
+              "
+              (keydown.enter)="
+                rowKey($event) ? toggleEventRow(row.event) : null
+              "
+              (keydown.space)="
+                rowKey($event) ? toggleEventRow(row.event) : null
+              "
+            >
+              <td class="row-num-col">{{ eventNumber(row.event.id) }}</td>
+              @if (msel.showMoveOnFacilitatorView) {
+                <td>{{ row.moveNumber }}</td>
+              }
+              @if (msel.showGroupOnFacilitatorView) {
+                <td>{{ row.groupNumber }}</td>
+              }
+              @if (msel.showTimeOnFacilitatorView) {
+                <td class="time-col">
+                  <app-duration-view
+                    [startTime]="msel.startTime"
+                    [durationSeconds]="row.event.deltaSeconds"
+                    [showRealTime]="showRealTime"
+                  />
+                </td>
+              }
+              @if (msel.showIntegrationTargetOnFacilitatorView) {
+                <td>{{ row.event.integrationTarget || '' }}</td>
+              }
+              <td class="automation-col">
+                @if (eventTasks(row.event).length > 0) {
+                  @let s = summary(row.event);
+                  <app-automation-status-chip
+                    [status]="s.status"
+                    [label]="s.label"
+                  />
+                }
+              </td>
+              @for (df of facilitatorDataFields; track df.id) {
+                <td [attr.data-field-type]="df.dataType">
+                  <app-data-value
+                    [value]="getDataValue(row.event, df.name).value"
+                    [dataField]="df"
+                    [canEdit]="false"
+                    [canApprove]="false"
+                    [isOwner]="false"
+                    [showValueOnly]="true"
+                    [organizationOptions]="getSortedOrganizationOptions()"
+                    [teamOptions]="teamList"
+                    [cardOptions]="cardList"
+                    [moveOptions]="moveList"
+                    [userOptions]="users"
+                  />
+                </td>
+              }
+            </tr>
+            @if (
+              sections.eventIds.has(row.event.id) &&
+              eventTasks(row.event).length > 0
+            ) {
+              <tr class="detail-row">
+                <td [attr.colspan]="columnCount">
+                  <app-facilitator-automation-panel
+                    [tasks]="eventTasks(row.event)"
+                    [runs]="deploymentRuns"
+                    [canAct]="canAct"
+                    [taskNames]="taskNames"
+                    [scores]="scoring.tasks"
+                    [userNames]="userNames"
+                  />
+                </td>
+              </tr>
+            }
+          }
+        }
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- the start of the current move or group, which CITE or Gallery refused in part: what they said shows on hover, and
+     Retry starts it again -->
+<ng-template #failedStart let-retry="retry" let-name="name">
+  <span
+    class="section-status failed-start"
+    tabindex="0"
+    [matTooltip]="startDetail"
+    >Failed start</span
+  >
+  @if (retry && canAct) {
+    <button
+      matButton="outlined"
+      type="button"
+      [disabled]="retrying()"
+      [attr.aria-label]="'Retry ' + name"
+      (click)="retryStart($event)"
+    >
+      <mat-icon fontIcon="mdi-refresh" aria-hidden="true" />
+      Retry
+    </button>
+  }
+</ng-template>

@@ -1,0 +1,260 @@
+// Copyright 2026 Carnegie Mellon University. All Rights Reserved.
+// Released under a MIT (SEI)-style license. See LICENSE.md in the project root for license information.
+
+@use '@angular/material' as mat;
+
+:host {
+  flex: 1;
+  overflow: hidden;
+  min-height: 0;
+  display: flex;
+}
+
+.container {
+  flex: 1;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+  background-color: var(--mat-sys-background);
+  color: var(--mat-sys-on-background);
+}
+
+// The top row and the search row are laid out as the Assessor View's toolbar and search row are: compact, with a line
+// under each. The top row's buttons are the theme's, at a denser size, rather than restyled one by one.
+.facilitator-summary,
+.facilitator-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--mat-sys-outline-variant);
+}
+
+.facilitator-summary {
+  gap: 4px;
+  // only the density: the theme's 32px buttons, near the Assessor View's 30px ones
+  @include mat.theme(
+    (
+      density: -2,
+    )
+  );
+}
+
+.facilitator-filters {
+  align-items: baseline;
+  gap: 8px;
+  // the Exercise View's search row spacing: its cell's 5px above and below the field
+  padding-top: 5px;
+  padding-bottom: 5px;
+}
+
+// bold, as the other views' "Search" is in their header cells
+.search-label {
+  font-weight: 700;
+}
+
+.summary-buttons {
+  display: flex;
+  gap: 4px;
+}
+
+.summary-status {
+  flex: 1;
+  margin-left: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.summary-now {
+  font-weight: 600;
+}
+
+.summary-next,
+.facilitator-note {
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.summary-paused,
+.facilitator-error {
+  color: var(--mat-sys-error);
+}
+
+.summary-pause {
+  margin-left: auto;
+}
+
+.facilitator-note,
+.facilitator-error {
+  margin: 4px 16px;
+}
+
+// the Exercise View's search control: a "Search" label, then a dense 300px field with a placeholder
+.search-field {
+  @include mat.form-field-density(-5);
+  margin-left: 10px;
+  width: 300px;
+}
+
+.search-input {
+  font-size: 10pt;
+}
+
+.clear-search-icon {
+  transform: scale(0.85);
+}
+
+// an event's execution time on one line, in delta or real time, as in the Assessor and Exercise Views
+.time-col {
+  white-space: nowrap;
+}
+
+// the time switch and its label, centred on one line, as in the Assessor and Exercise Views
+.time-header-content {
+  display: flex;
+  align-items: center;
+  white-space: nowrap;
+}
+
+.tableFixHead thead th {
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  background-color: var(--mat-sys-background);
+}
+
+table {
+  border-collapse: collapse;
+  width: 100%;
+}
+
+tr {
+  border-bottom: 1px solid var(--mat-sys-outline-variant);
+}
+
+// the Assessor and Exercise Views' cell padding, so the rows are as tall
+th,
+td {
+  padding: 5px;
+  text-align: left;
+  vertical-align: middle;
+}
+
+// A date and time stays on one line, as it does in the other views' wider columns, rather than doubling the row's height.
+td[data-field-type='DateTime'] {
+  white-space: nowrap;
+}
+
+// an event's automation summary, which the status chip inherits
+.automation-col {
+  font-weight: 700;
+}
+
+.row-num-col {
+  width: 32px;
+  text-align: right;
+}
+
+// The event rows' background; an event's highlight is a tint over it (getRowStyle). In light mode it is a light grey
+// rather than white.
+tbody tr {
+  background-color: var(--mat-sys-surface-container-low);
+  color: var(--mat-sys-on-surface);
+}
+
+:host-context(.darkMode) tbody tr {
+  background-color: var(--mat-sys-surface-container-lowest);
+}
+
+// The lines get thinner and the rows step in at each level: move, group, event.
+// the Exercise View's move separator (msel-view's .move-start-row)
+.move-header-row td {
+  padding: 8px;
+  background: var(--mat-sys-secondary-container, #e0e0e0);
+  color: var(--mat-sys-on-secondary-container, inherit);
+  font-weight: 600;
+  border-top: 2px solid var(--mat-sys-outline, #888);
+}
+
+.group-header-row td {
+  // the Exercise View's move row colour, as the move rows have
+  background: var(--mat-sys-secondary-container, #e0e0e0);
+  color: var(--mat-sys-on-secondary-container, inherit);
+  // no separator at the top of a group: hidden also drops the line under the row above, which collapsed borders share
+  border-top: hidden;
+  padding-right: 8px;
+
+  .section-header-content {
+    padding-left: 16px;
+  }
+}
+
+// A row that opens is clicked to open it, and its colour changes under the pointer: the theme's hover state layer
+// over each cell, so it shows over the highlight.
+.event-row.expandable {
+  cursor: pointer;
+
+  &:hover > td {
+    background-image: linear-gradient(
+      color-mix(
+        in srgb,
+        var(--mat-sys-on-surface)
+          calc(var(--mat-sys-hover-state-layer-opacity, 0.08) * 100%),
+        transparent
+      ),
+      color-mix(
+        in srgb,
+        var(--mat-sys-on-surface)
+          calc(var(--mat-sys-hover-state-layer-opacity, 0.08) * 100%),
+        transparent
+      )
+    );
+  }
+}
+
+// Start Move and Start Group are the Pause Automation button's size: the theme's buttons at the top row's density.
+.move-header-row,
+.group-header-row {
+  @include mat.theme(
+    (
+      density: -2,
+    )
+  );
+}
+
+.section-header-content {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.section-label {
+  font-weight: 700;
+}
+
+.section-status {
+  font-style: italic;
+}
+
+// a start CITE or Gallery refused, in the theme's error colour
+.failed-start {
+  color: var(--mat-sys-error);
+}
+
+// an event's tasks have the move and group rows' colour (the panel has no background of its own)
+.detail-row > td {
+  padding: 0 0 0 48px;
+  // no separator between an event and its tasks: hidden also drops the event row's bottom line, which they share
+  border-top: hidden;
+  background: var(--mat-sys-secondary-container, #e0e0e0);
+  color: var(--mat-sys-on-secondary-container, inherit);
+}
+
+// The rows that open take the keyboard focus (Enter or Space opens them), so they show it.
+.event-row.expandable:focus-visible {
+  outline: 2px solid var(--mat-sys-primary);
+  outline-offset: -2px;
+}

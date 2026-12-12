@@ -8,6 +8,9 @@ import { Injectable, OnDestroy, inject } from '@angular/core';
 import { ComnAuthService, ComnSettingsService } from '@cmusei/crucible-common';
 import * as signalR from '@microsoft/signalr';
 import {
+  AutomationResult,
+  AutomationRun,
+  AutomationTask,
   Card,
   CardTeam,
   Catalog,
@@ -31,6 +34,8 @@ import {
   User,
   UserMselRole,
 } from 'src/app/generated/blueprint.api';
+import { AutomationRunDataService } from '../data/automation-run/automation-run-data.service';
+import { AutomationTaskDataService } from '../data/automation-task/automation-task-data.service';
 import { CardDataService } from '../data/card/card-data.service';
 import { CardTeamDataService } from '../data/team/card-team-data.service';
 import { CatalogDataService } from '../data/catalog/catalog-data.service';
@@ -70,6 +75,8 @@ export enum ApplicationArea {
 export class SignalRService implements OnDestroy {
   private authService = inject(ComnAuthService);
   private settingsService = inject(ComnSettingsService);
+  private automationRunDataService = inject(AutomationRunDataService);
+  private automationTaskDataService = inject(AutomationTaskDataService);
   private cardDataService = inject(CardDataService);
   private cardTeamDataService = inject(CardTeamDataService);
   private catalogDataService = inject(CatalogDataService);
@@ -106,6 +113,10 @@ export class SignalRService implements OnDestroy {
   private presenceStore = inject(PresenceStore);
   private myUserId = '';
   readonly actors$ = this.presenceStore.actors$;
+  /** The MSELs whose Tasks page was told its tasks or score changed, by id. */
+  readonly participantTasksChanged$ = new Subject<string>();
+  /** The MSELs whose Exercise View page was told that what it shows may have changed, by id. */
+  readonly exerciseViewChanged$ = new Subject<string>();
 
   constructor() {
     this.authService.user$
@@ -191,6 +202,61 @@ export class SignalRService implements OnDestroy {
     this.presenceStore.clear();
   }
 
+  /**
+   * Joins a MSEL's Tasks page group, which is told only that the MSEL's participant tasks or score changed; it waits
+   * for the connection as selectMsel does. A reconnect replaces the connection, so the page joins again then.
+   */
+  // the Tasks pages that want their group: a join that waits for the connection gives up once its page has left
+  private readonly participantGroups = new Set<string>();
+
+  public joinParticipantTasks(mselId: string) {
+    this.joinPageGroup(this.participantGroups, 'ParticipantTasks', mselId);
+  }
+
+  public leaveParticipantTasks(mselId: string) {
+    this.leavePageGroup(this.participantGroups, 'ParticipantTasks', mselId);
+  }
+
+  /**
+   * Joins a MSEL's Exercise View page group, which is told only that what the page shows may have changed, as the
+   * Tasks page's group is: a participant may not join the MSEL's own group. A reconnect replaces the connection, so
+   * the page joins again then.
+   */
+  private readonly exerciseViewGroups = new Set<string>();
+
+  public joinExerciseView(mselId: string) {
+    this.joinPageGroup(this.exerciseViewGroups, 'ExerciseView', mselId);
+  }
+
+  public leaveExerciseView(mselId: string) {
+    this.leavePageGroup(this.exerciseViewGroups, 'ExerciseView', mselId);
+  }
+
+  private joinPageGroup(groups: Set<string>, name: string, mselId: string) {
+    groups.add(mselId);
+    this.joinWhenConnected(groups, name, mselId);
+  }
+
+  private joinWhenConnected(groups: Set<string>, name: string, mselId: string) {
+    if (!groups.has(mselId)) return;
+    if (this.hubConnection?.state !== signalR.HubConnectionState.Connected) {
+      setTimeout(() => this.joinWhenConnected(groups, name, mselId), 500);
+      return;
+    }
+    this.hubConnection.invoke('Join' + name, mselId).catch(() => {
+      // the page reads what it shows on load anyway; it only misses live updates
+    });
+  }
+
+  private leavePageGroup(groups: Set<string>, name: string, mselId: string) {
+    groups.delete(mselId);
+    if (this.hubConnection?.state === signalR.HubConnectionState.Connected) {
+      this.hubConnection.invoke('Leave' + name, mselId).catch(() => {
+        // the server drops the group with the connection
+      });
+    }
+  }
+
   public selectMsel(mselId: string) {
     if (this.hubConnection?.state !== signalR.HubConnectionState.Connected) {
       setTimeout(() => this.selectMsel(mselId), 500);
@@ -249,6 +315,7 @@ export class SignalRService implements OnDestroy {
   }
 
   private addHandlers() {
+    this.addAutomationHandlers();
     this.addCardHandlers();
     this.addCardTeamHandlers();
     this.addCatalogHandlers();
@@ -273,6 +340,49 @@ export class SignalRService implements OnDestroy {
     this.addUserHandlers();
     this.addUserMselRoleHandlers();
     this.addPresenceHandlers();
+  }
+
+  // Runs and results reach only the MSEL's facilitation group: those who can open its Facilitator View.
+  private addAutomationHandlers() {
+    this.hubConnection.on('AutomationTaskCreated', (task: AutomationTask) => {
+      this.automationTaskDataService.updateStore(task);
+    });
+    this.hubConnection.on('AutomationTaskUpdated', (task: AutomationTask) => {
+      this.automationTaskDataService.updateStore(task);
+    });
+    this.hubConnection.on('AutomationTaskDeleted', (id: string) => {
+      this.automationTaskDataService.deleteFromStore(id);
+    });
+    this.hubConnection.on('AutomationRunCreated', (run: AutomationRun) => {
+      this.automationRunDataService.updateStore(run);
+    });
+    this.hubConnection.on('AutomationRunUpdated', (run: AutomationRun) => {
+      this.automationRunDataService.updateStore(run);
+    });
+    this.hubConnection.on('AutomationRunDeleted', (id: string) => {
+      this.automationRunDataService.deleteFromStore(id);
+    });
+    this.hubConnection.on(
+      'AutomationResultCreated',
+      (result: AutomationResult) => {
+        this.automationRunDataService.updateResult(result);
+      },
+    );
+    this.hubConnection.on(
+      'AutomationResultUpdated',
+      (result: AutomationResult) => {
+        this.automationRunDataService.updateResult(result);
+      },
+    );
+    this.hubConnection.on('AutomationResultDeleted', (id: string) => {
+      this.automationRunDataService.deleteResult(id);
+    });
+    this.hubConnection.on('ParticipantTasksChanged', (mselId: string) => {
+      this.participantTasksChanged$.next(mselId);
+    });
+    this.hubConnection.on('ExerciseViewChanged', (mselId: string) => {
+      this.exerciseViewChanged$.next(mselId);
+    });
   }
 
   private addCardHandlers() {

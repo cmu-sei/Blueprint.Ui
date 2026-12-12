@@ -85,3 +85,29 @@ td {
   padding: 6px 12px;
   border-top: 2px solid var(--mat-sys-outline, #888);
 }
+
+// "Completed", or "Current · started 10:45", as the Facilitator View's move rows say it
+.move-status {
+  margin-left: 12px;
+  font-style: italic;
+}
+
+// the top row, laid out as the Assessor View's toolbar is, with the Facilitator View's status line
+.exercise-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--mat-sys-outline-variant);
+}
+
+.exercise-progress {
+  margin-left: 12px;
+}
+
+// the time switch and its label, centred on one line
+.time-header-content {
+  display: flex;
+  align-items: center;
+  white-space: nowrap;
+}

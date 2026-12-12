@@ -1,0 +1,141 @@
+<!--
+Copyright 2026 Carnegie Mellon University. All Rights Reserved.
+Released under a MIT (SEI)-style license. See LICENSE.md in the project root for license information.
+-->
+<div class="panel">
+  @if (errorMessage()) {
+    <p role="alert" class="panel-error">{{ errorMessage() }}</p>
+  }
+  <table class="panel-table">
+    <thead>
+      <tr>
+        <th scope="col">Task</th>
+        <th scope="col">Trigger</th>
+        <th scope="col">Status</th>
+        <th scope="col">Started</th>
+        <th scope="col">VM</th>
+        <th scope="col">Ran</th>
+        <th scope="col">Output</th>
+        @if (hasScores()) {
+          <th scope="col">Score</th>
+        }
+        <th scope="col"><span class="cdk-visually-hidden">Actions</span></th>
+      </tr>
+    </thead>
+    <tbody>
+      <!-- every task, with all its runs in this deployment, newest first; a task that has not run has one row -->
+      @for (task of tasks(); track task.id; let i = $index) {
+        @let taskRuns = runsOf(task);
+        @if (taskRuns.length === 0) {
+          <tr class="task-first-row">
+            <td>{{ i + 1 }}. {{ task.name }}</td>
+            <td>
+              {{ trigger(task) }}
+              @if (!task.enabled) {
+                <span class="panel-note">(disabled)</span>
+              }
+            </td>
+            <td><app-automation-status-chip /></td>
+            <td>—</td>
+            <td>—</td>
+            <td>—</td>
+            <td></td>
+            @if (hasScores()) {
+              <td>
+                @if (score(task)?.totalScore > 0) {
+                  {{ score(task).totalScoreEarned }}/{{
+                    score(task).totalScore
+                  }}
+                }
+              </td>
+            }
+            <td class="panel-actions">
+              <div class="panel-action-buttons">
+                @if (canAct()) {
+                  <button
+                    matButton="outlined"
+                    type="button"
+                    (click)="run(task)"
+                    [disabled]="!!cannotRun(task)"
+                    disabledInteractive
+                    [matTooltip]="cannotRun(task)"
+                    [attr.aria-label]="'Run ' + task.name"
+                  >
+                    <mat-icon fontIcon="mdi-play" aria-hidden="true" />
+                    Run
+                  </button>
+                }
+              </div>
+            </td>
+          </tr>
+        }
+        @for (run of taskRuns; track run.id; let first = $first) {
+          @let ran = run.startedAt ?? run.dueAt | date: 'medium';
+          <!-- the newest run's buttons are named for the task; an earlier run's also say when it ran -->
+          @let runName = first ? task.name : task.name + ', the run of ' + ran;
+          <tr [class.task-first-row]="first">
+            <td>
+              @if (first) {
+                {{ i + 1 }}. {{ task.name }}
+              }
+            </td>
+            <td>
+              @if (first) {
+                {{ trigger(task) }}
+                @if (!task.enabled) {
+                  <span class="panel-note">(disabled)</span>
+                }
+              }
+            </td>
+            <td><app-automation-status-chip [status]="run.status" /></td>
+            <td>{{ source(run) }} · {{ who(run) }}</td>
+            <td>{{ vms(run) }}</td>
+            <td>{{ ran }}</td>
+            <td class="panel-output">
+              @for (line of outputs(run); track $index) {
+                <div [title]="line">{{ line }}</div>
+              }
+            </td>
+            @if (hasScores()) {
+              <td>
+                @if (first && score(task)?.totalScore > 0) {
+                  {{ score(task).totalScoreEarned }}/{{
+                    score(task).totalScore
+                  }}
+                }
+              </td>
+            }
+            <td class="panel-actions">
+              <div class="panel-action-buttons">
+                @if (canCancel(run)) {
+                  <button
+                    matButton="outlined"
+                    type="button"
+                    (click)="cancel(task, run)"
+                    [attr.aria-label]="'Cancel ' + runName"
+                  >
+                    Cancel
+                  </button>
+                } @else if (first && canAct() && !isRunning(run)) {
+                  <!-- one Rerun per task, on its newest run -->
+                  <button
+                    matButton="outlined"
+                    type="button"
+                    (click)="rerun(task, run)"
+                    [disabled]="!!cannotRerun(task, run)"
+                    disabledInteractive
+                    [matTooltip]="cannotRerun(task, run)"
+                    [attr.aria-label]="'Rerun ' + runName"
+                  >
+                    <mat-icon fontIcon="mdi-refresh" aria-hidden="true" />
+                    Rerun
+                  </button>
+                }
+              </div>
+            </td>
+          </tr>
+        }
+      }
+    </tbody>
+  </table>
+</div>
