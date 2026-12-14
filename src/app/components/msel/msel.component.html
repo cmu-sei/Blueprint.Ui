@@ -36,6 +36,16 @@ project root for license information or contact permission@sei.cmu.edu for full 
         }
       </mat-list>
       <div class="bottom-div">
+        @if (canChangeThisMsel() && canUseAi()) {
+          <button
+            mat-icon-button
+            title="Ask AI"
+            aria-label="Ask AI"
+            (click)="toggleAssistant()"
+          >
+            <mat-icon class="mdi-24px" fontIcon="mdi-creation" />
+          </button>
+        }
         @if (canAccessAdminSection()) {
           <button
             mat-icon-button
@@ -118,6 +128,16 @@ project root for license information or contact permission@sei.cmu.edu for full 
         <div class="bottom-div">
           <div class="admin-and-collapse">
             <div class="admin-section">
+              @if (canChangeThisMsel() && canUseAi()) {
+                <button
+                  mat-icon-button
+                  title="Ask AI"
+                  aria-label="Ask AI"
+                  (click)="toggleAssistant()"
+                >
+                  <mat-icon class="mdi-24px" fontIcon="mdi-creation" />
+                </button>
+              }
               @if (canAccessAdminSection()) {
                 <button
                   mat-icon-button
@@ -155,8 +175,43 @@ project root for license information or contact permission@sei.cmu.edu for full 
       }
     </mat-drawer>
   }
+  @if (assistantOpen && canChangeThisMsel() && selectedMselId) {
+    <mat-drawer
+      mode="side"
+      position="end"
+      opened
+      class="assistant-drawer"
+      mwlResizable
+      [style.width.px]="assistantWidth"
+      [style.min-width.px]="assistantWidth"
+      [style.max-width.px]="assistantWidth"
+      (resizing)="assistantResizing($event)"
+      (resizeEnd)="assistantResizeEnd($event)"
+    >
+      <div
+        class="assistant-resize-handle"
+        mwlResizeHandle
+        [resizeEdges]="{ left: true }"
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="Resize the Ask AI panel"
+      ></div>
+      <app-msel-assistant
+        [mselId]="selectedMselId"
+        (closePanel)="toggleAssistant()"
+      />
+    </mat-drawer>
+  }
   <mat-drawer-content class="content-frame">
     <div class="main-content">
+      <app-msel-ai-build
+        [mselId]="selectedMselId"
+        [mselName]="mselName"
+        [stage]="aiDraftStage"
+        [canEdit]="canBuildThisMsel()"
+        [canDiscard]="canBuildThisMsel()"
+        (discard)="deleteMsel($event)"
+      />
       @if (selectedTab === 'Info') {
         <app-msel-info
           [loggedInUserId]="loggedInUserId()"

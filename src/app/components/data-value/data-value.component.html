@@ -199,6 +199,21 @@ project root for license information.
             (ngModelChange)="valueChangeHandler()"
             [disabled]="!canEdit()"
           />
+          @if (
+            canEdit() && canAiWrite() && dataField.dataType === dataType.String
+          ) {
+            <button
+              mat-icon-button
+              matSuffix
+              type="button"
+              class="ai-write-button"
+              (click)="aiWrite.emit()"
+              title="Write {{ dataField.name }} with AI"
+              [attr.aria-label]="'Write ' + dataField.name + ' with AI'"
+            >
+              <mat-icon class="mdi-24px" fontIcon="mdi-creation" />
+            </button>
+          }
         </mat-form-field>
       }
       @if (showValueOnly()) {
@@ -337,6 +352,18 @@ project root for license information.
         <div class="full-width">
           <div class="editor-label">
             {{ dataField.name }}
+            @if (canEdit() && canAiWrite()) {
+              <button
+                mat-icon-button
+                type="button"
+                class="ai-write-button"
+                (click)="aiWrite.emit()"
+                title="Write {{ dataField.name }} with AI"
+                [attr.aria-label]="'Write ' + dataField.name + ' with AI'"
+              >
+                <mat-icon class="mdi-24px" fontIcon="mdi-creation" />
+              </button>
+            }
           </div>
           <div>
             <angular-editor

@@ -28,8 +28,9 @@ import { DataOptionDataService } from 'src/app/data/data-option/data-option-data
 import { DataValueDataService } from 'src/app/data/data-value/data-value-data.service';
 import { InvitationDataService } from 'src/app/data/invitation/invitation-data.service';
 import { MoveDataService } from 'src/app/data/move/move-data.service';
-import { MselDataService } from 'src/app/data/msel/msel-data.service';
+import { MselDataService, MselPlus } from 'src/app/data/msel/msel-data.service';
 import { MselQuery } from 'src/app/data/msel/msel.query';
+import { MselPageDataService } from 'src/app/data/msel-page/msel-page-data.service';
 import { MselTechniqueDataService } from 'src/app/data/msel-technique/msel-technique-data.service';
 import { MselCountermeasureDataService } from 'src/app/data/msel-technique/msel-countermeasure-data.service';
 import { MatTabGroup, MatTab } from '@angular/material/tabs';
@@ -50,6 +51,10 @@ import {
   MatDrawer,
   MatDrawerContent,
 } from '@angular/material/sidenav';
+import {
+  ResizableDirective,
+  ResizeHandleDirective,
+} from 'angular-resizable-element';
 import { MatIconButton } from '@angular/material/button';
 import { MatIcon } from '@angular/material/icon';
 import { MatList, MatDivider, MatListItem } from '@angular/material/list';
@@ -71,9 +76,21 @@ import { MselViewComponent } from '../msel-view/msel-view.component';
 import { AssessorViewComponent } from '../assessor-view/assessor-view.component';
 import { InvitationListComponent } from '../invitation-list/invitation-list.component';
 import { MselPlaybookComponent } from '../msel-playbook/msel-playbook.component';
+import { MselAssistantComponent } from '../msel-assistant/msel-assistant.component';
+import { MselAiBuildComponent } from '../msel-ai-build/msel-ai-build.component';
+import { MselAiBuildService } from 'src/app/data/msel/msel-ai-build.service';
 import { MselScoringModelTabComponent } from '../msel-scoring-model-tab/msel-scoring-model-tab.component';
 import { MselCasterTabComponent } from '../msel-caster-tab/msel-caster-tab.component';
 import { reloadOnReconnect } from 'src/app/services/hub-reconnect.service';
+import { PermissionDataService } from 'src/app/data/permission/permission-data.service';
+import { PlayerApplicationDataService } from 'src/app/data/player-application/player-application-data.service';
+import { SignalRService } from 'src/app/services/signalr.service';
+
+const ASSISTANT_DEFAULT_WIDTH = 420;
+const ASSISTANT_MIN_WIDTH = 320;
+// never so wide the tabs have no room
+const ASSISTANT_MAX_VIEWPORT_SHARE = 0.8;
+const ASSISTANT_WIDTH_KEY = 'blueprint.askAiPanelWidth';
 
 @Component({
   selector: 'app-msel',
@@ -107,11 +124,38 @@ import { reloadOnReconnect } from 'src/app/services/hub-reconnect.service';
     InvitationListComponent,
     MselPlaybookComponent,
     MselScoringModelTabComponent,
+    MselAssistantComponent,
+    MselAiBuildComponent,
+    ResizableDirective,
+    ResizeHandleDirective,
     MselCasterTabComponent,
     AsyncPipe,
   ],
 })
 export class MselComponent implements OnDestroy {
+  private permissionDataService = inject(PermissionDataService);
+
+  // AI is a permission of its own, on top of editing
+  canUseAi(): boolean {
+    return this.permissionDataService.canUseAi();
+  }
+
+  // continuing, taking over or discarding an AI build, which deletes the MSEL, the API leaves to its owners and to a caller
+  // with EditMsels
+  canBuildThisMsel(): boolean {
+    return (
+      !!this.canEditMsel() ||
+      this.mselRoles.hasRole(this.loggedInUserId(), '').owner
+    );
+  }
+
+  // Ask AI changes the MSEL, so its owners and editors may use it, as the API allows, as well as a caller with EditMsels
+  canChangeThisMsel(): boolean {
+    if (this.canEditMsel()) {
+      return true;
+    }
+    return this.mselRoles.hasRole(this.loggedInUserId(), '').editor;
+  }
   private activatedRoute = inject(ActivatedRoute);
   private router = inject(Router);
   private cardDataService = inject(CardDataService);
@@ -126,6 +170,7 @@ export class MselComponent implements OnDestroy {
   private invitationDataService = inject(InvitationDataService);
   private moveDataService = inject(MoveDataService);
   private mselDataService = inject(MselDataService);
+  private mselPageDataService = inject(MselPageDataService);
   private mselUnitDataService = inject(MselUnitDataService);
   private mselQuery = inject(MselQuery);
   private mselTechniqueDataService = inject(MselTechniqueDataService);
@@ -143,6 +188,9 @@ export class MselComponent implements OnDestroy {
   private authQuery = inject(ComnAuthQuery);
   private dialogService = inject(CrucibleDialogService);
   private xApiService = inject(XApiService);
+  private mselAiBuildService = inject(MselAiBuildService);
+  private playerApplicationDataService = inject(PlayerApplicationDataService);
+  private signalRService = inject(SignalRService);
 
   readonly loggedInUserId = input<string>(undefined);
   readonly canEditMsel = input<boolean>(undefined);
@@ -201,6 +249,8 @@ export class MselComponent implements OnDestroy {
   ]);
   private unsubscribe$ = new Subject();
   private msel: Msel = { name: '' };
+  // the active MSEL with its role checks; the store holds plain objects
+  private mselRoles = new MselPlus();
   selectedTab = '';
   defaultTab = 'Info';
   selectedIndex = 1;
@@ -208,6 +258,13 @@ export class MselComponent implements OnDestroy {
   // The contributor units the MSEL's users were last loaded with; undefined until they load.
   private contributorUnitIds: string;
   sideNavCollapsed = false;
+  // the Ask AI panel, which stays open while the planner moves between tabs
+  assistantOpen = false;
+  // how wide the Ask AI panel is; the planner drags its left edge to change it
+  assistantWidth = this.clampAssistantWidth(
+    Number(localStorage.getItem(ASSISTANT_WIDTH_KEY)) ||
+      ASSISTANT_DEFAULT_WIDTH,
+  );
   theme$: Observable<Theme>;
 
   constructor() {
@@ -225,10 +282,47 @@ export class MselComponent implements OnDestroy {
         if (mselId && this.selectedMselId !== mselId) {
           this.selectedMselId = mselId;
           // Log xAPI viewed statement
-          this.xApiService.viewedMsel(mselId).subscribe();
-          // make the selected MSEL active and load it
+          // a MSEL still being created from its design is loaded once it exists
+          if (!this.mselAiBuildService.isCreating(mselId)) {
+            this.xApiService.viewedMsel(mselId).subscribe();
+            this.mselDataService.setActive(mselId);
+            this.loadMsel(mselId);
+          }
+        }
+      });
+    this.mselAiBuildService.created$
+      .pipe(takeUntil(this.unsubscribe$))
+      .subscribe(({ requestedId, mselId }) => {
+        if (requestedId !== this.selectedMselId) {
+          return;
+        }
+        // the page was opened before the MSEL existed, so its SignalR group could not be joined then; it joins the MSEL's
+        // actual id, which the server gives when the one the page asked for was taken
+        this.signalRService.selectMsel(mselId);
+        // the id the page was opened under was taken, so the MSEL has another
+        if (mselId !== requestedId) {
+          void this.router.navigate([], {
+            queryParams: { msel: mselId },
+            queryParamsHandling: 'merge',
+          });
+          return;
+        }
+        this.xApiService.viewedMsel(mselId).subscribe();
+        this.mselDataService.setActive(mselId);
+        this.loadMsel(mselId);
+      });
+    // a build with AI that finishes adds pages, Player applications and CITE settings, which are loaded again
+    this.mselAiBuildService.finished$
+      .pipe(takeUntil(this.unsubscribe$))
+      .subscribe((mselId) => {
+        if (mselId === this.selectedMselId) {
           this.mselDataService.setActive(mselId);
           this.loadMsel(mselId);
+          // the Info tab loads pages, Player applications and the scoring model only when the MSEL changes, so what the
+          // finish added is loaded here
+          this.mselPageDataService.loadByMsel(mselId);
+          this.playerApplicationDataService.loadByMsel(mselId);
+          this.mselDataService.scoringModelChanged$.next(mselId);
         }
       });
     // subscribe to the active MSEL
@@ -237,6 +331,7 @@ export class MselComponent implements OnDestroy {
       .subscribe((msel) => {
         if (msel) {
           this.msel = msel;
+          this.mselRoles = Object.assign(new MselPlus(), msel);
           // a saved tab this MSEL's settings hide (CITE, Player or Gallery not used) would show nothing
           this.keepSelectedTabShown(this.getTabListItems());
         } else {
@@ -449,6 +544,31 @@ export class MselComponent implements OnDestroy {
     }
   }
 
+  /** The Ask AI panel's width, within what the window allows. */
+  private clampAssistantWidth(width: number): number {
+    const max = Math.max(
+      ASSISTANT_MIN_WIDTH,
+      Math.floor(window.innerWidth * ASSISTANT_MAX_VIEWPORT_SHARE),
+    );
+    return Math.min(Math.max(width, ASSISTANT_MIN_WIDTH), max);
+  }
+
+  assistantResizing(event: { rectangle: { width?: number } }) {
+    this.assistantWidth = this.clampAssistantWidth(
+      event.rectangle.width ?? ASSISTANT_DEFAULT_WIDTH,
+    );
+  }
+
+  assistantResizeEnd(event: { rectangle: { width?: number } }) {
+    this.assistantResizing(event);
+    // kept for the next page and visit, as a window setting, not an MSEL's
+    localStorage.setItem(ASSISTANT_WIDTH_KEY, String(this.assistantWidth));
+  }
+
+  toggleAssistant() {
+    this.assistantOpen = !this.assistantOpen;
+  }
+
   setCollapsed(value: boolean) {
     this.sideNavCollapsed = value;
     this.uiDataService.setNavCollapsed(value);
@@ -464,6 +584,14 @@ export class MselComponent implements OnDestroy {
         queryParamsHandling: 'merge',
       });
     }
+  }
+
+  get mselName(): string {
+    return this.msel?.name ?? '';
+  }
+
+  get aiDraftStage(): string | null | undefined {
+    return this.msel?.aiDraftStage;
   }
 
   deleteMsel(id: string) {

@@ -28,3 +28,35 @@ describe('HtmlToText.extractContent', () => {
     expect(HtmlToText.extractContent('a -&gt;', false)).toBe('a ');
   });
 });
+
+describe('HtmlToText.hasText', () => {
+  /**
+   * Verifies: HTML counts as having text only when text is left once its tags are dropped.
+   * Interacts with: HtmlToText.hasText (DOMParser).
+   * Data: empty, null, tags and whitespace only, an image only, a nested script tag, and a paragraph.
+   */
+  it.each([
+    { html: '', has: false },
+    { html: null, has: false },
+    { html: '<p> </p><br>', has: false },
+    { html: '<img src="x">', has: false },
+    { html: '<p>Ransom note</p>', has: true },
+    { html: '<scr<script>ipt>', has: true },
+  ])('says $html has text: $has', ({ html, has }) => {
+    expect(HtmlToText.hasText(html)).toBe(has);
+  });
+
+  /**
+   * Verifies: the HTML is parsed inert, so an event handler in it does not run.
+   * Interacts with: HtmlToText.hasText (DOMParser).
+   * Data: an image whose error handler would set a window flag.
+   */
+  it('runs nothing in the HTML', async () => {
+    const w = window as unknown as { hasTextRan?: boolean };
+    HtmlToText.hasText(
+      '<img src="missing.png" onerror="window.hasTextRan = true">',
+    );
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(w.hasTextRan).toBeUndefined();
+  });
+});

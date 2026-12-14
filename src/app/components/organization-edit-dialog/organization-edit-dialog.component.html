@@ -130,6 +130,17 @@ project root for license information.
             "
           >
             Description
+            @if (data.organization.mselId && canUseAi()) {
+              <app-profile-writer
+                kind="organization"
+                [mselId]="data.organization.mselId"
+                [shortName]="organizationShortNameFormControl.value"
+                [name]="organizationNameFormControl.value"
+                [summary]="summaryFormControl.value"
+                [description]="descriptionFormControl.value"
+                (useProfile)="useProfile($event)"
+              />
+            }
           </p>
           <div>
             <angular-editor

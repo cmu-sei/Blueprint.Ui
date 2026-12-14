@@ -1,11 +1,16 @@
 // Copyright 2026 Carnegie Mellon University. All Rights Reserved.
 // Released under a MIT (SEI)-style license. See LICENSE.md in the project root for license information.
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { Component, input, output } from '@angular/core';
 import { ComponentFixture } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
-import { MAT_DIALOG_DATA } from '@angular/material/dialog';
+import { MAT_DIALOG_DATA, MatDialog } from '@angular/material/dialog';
+import {
+  dialogRefStub,
+  dismissedDialogRefStub,
+} from 'src/app/test-utils/dialog-refs';
+import { DataValueDraftDialogComponent } from 'src/app/components/data-value-draft-dialog/data-value-draft-dialog.component';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
@@ -25,6 +30,7 @@ import { renderComponent } from 'src/app/test-utils/render-component';
 import { DataValueComponent } from '../data-value/data-value.component';
 import { DurationEditComponent } from '../shared/duration-edit/duration-edit.component';
 import { SteamfitterTaskComponent } from '../steamfitter-task/steamfitter-task.component';
+import { permissionDataProviders } from 'src/app/test-utils/mock-permission-data.service';
 
 @Component({ selector: 'app-data-value', template: '' })
 class DataValueStub {
@@ -44,6 +50,8 @@ class DataValueStub {
   readonly galleryItemStatusOptions = input<string[]>(undefined);
   readonly userOptions = input<unknown[]>(undefined);
   readonly techniques = input<string>(undefined);
+  readonly canAiWrite = input<boolean>(undefined);
+  readonly aiWrite = output<void>();
 }
 @Component({ selector: 'app-duration-edit', template: '' })
 class DurationEditStub {
@@ -66,6 +74,13 @@ const TITLE: DataField = {
   name: 'Title',
   dataType: DataFieldType.String,
   displayOrder: 1,
+  onScenarioEventList: true,
+};
+const BODY: DataField = {
+  id: 'df-body',
+  name: 'Description',
+  dataType: DataFieldType.Html,
+  displayOrder: 2,
   onScenarioEventList: true,
 };
 
@@ -193,8 +208,15 @@ function dialogData(roles: Roles = {}) {
   };
 }
 
-async function renderEventEdit(roles: Roles = {}) {
+async function renderEventEdit(
+  roles: Roles = {},
+  open = vi.fn(),
+  withBody = false,
+) {
   const data = dialogData(roles);
+  if (withBody) {
+    data.dataFields = [TITLE, BODY];
+  }
   const rendered = await renderComponent(ScenarioEventEditDialogComponent, {
     imports: [
       ...CRUCIBLE_DIALOG_IMPORTS,
@@ -208,7 +230,14 @@ async function renderEventEdit(roles: Roles = {}) {
       { replace: DurationEditComponent, with: DurationEditStub },
       { replace: SteamfitterTaskComponent, with: SteamfitterTaskStub },
     ],
-    providers: [{ provide: MAT_DIALOG_DATA, useValue: data }],
+    providers: [
+      ...permissionDataProviders({ system: ['UseAi'] }),
+      { provide: MAT_DIALOG_DATA, useValue: data },
+      {
+        provide: MatDialog,
+        useValue: { open } satisfies Pick<MatDialog, 'open'>,
+      },
+    ],
   });
   // ngModel applies [disabled] in a microtask.
   await rendered.fixture.whenStable();
@@ -430,5 +459,165 @@ describe('ScenarioEventEditDialogComponent', () => {
       'Green',
       'Red',
     ]);
+  });
+
+  /**
+   * Verifies: Write with AI is offered on the Html field but not the short Title, opens the writer with the inject's unsaved values, and the accepted value lands in the field that had none.
+   * Interacts with: DataValueStub canAiWrite and aiWrite, MatDialog.open, the writer's afterClosed result.
+   * Data: Title "Phishing wave" (String) and Description (Html, no value yet); the writer returns "<p>Users report a fake payroll email.</p>".
+   */
+  it('writes an Html field with AI and keeps the accepted value', async () => {
+    const ref = dialogRefStub<DataValueDraftDialogComponent, string>(
+      '<p>Users report a fake payroll email.</p>',
+    );
+    const open = vi.fn(() => ref.dialogRef);
+    const { fixture, data } = await renderEventEdit(
+      { isEditor: true },
+      open,
+      true,
+    );
+
+    const [title, body] = fixture.debugElement
+      .queryAll(By.directive(DataValueStub))
+      .map((d) => d.componentInstance as DataValueStub);
+    expect(title.canAiWrite()).toBe(false);
+    expect(body.canAiWrite()).toBe(true);
+    body.aiWrite.emit();
+
+    expect(open).toHaveBeenCalledWith(
+      DataValueDraftDialogComponent,
+      expect.objectContaining({
+        data: expect.objectContaining({
+          mselId: 'msel-1',
+          scenarioEventId: 'se-1',
+          deltaSeconds: 600,
+          dataField: BODY,
+          values: { 'df-title': 'Phishing wave' },
+          gallerySourceTypes: ['News', 'Social'],
+        }) as unknown,
+      }),
+    );
+    expect(data.scenarioEvent.dataValues).toContainEqual({
+      dataFieldId: 'df-body',
+      value: '<p>Users report a fake payroll email.</p>',
+    });
+    expect(fixture.componentInstance.blankDataValue.value).toBe('');
+  });
+
+  /**
+   * Verifies: the writer is told the inject's Gallery source type, which decides the audio and video it offers.
+   * Interacts with: MatDialog.open.
+   * Data: a Source Type field mapped to Gallery's SourceType, valued Phone.
+   */
+  it('tells the writer the inject source type', async () => {
+    const ref = dismissedDialogRefStub<DataValueDraftDialogComponent, string>();
+    const open = vi.fn(() => ref.dialogRef);
+    const { fixture, data } = await renderEventEdit(
+      { isEditor: true },
+      open,
+      true,
+    );
+    data.dataFields.push({
+      id: 'df-source',
+      name: 'Source Type',
+      dataType: DataFieldType.SourceType,
+      displayOrder: 3,
+      galleryArticleParameter: 'SourceType',
+    });
+    data.scenarioEvent.dataValues.push({
+      dataFieldId: 'df-source',
+      value: 'Phone',
+    });
+
+    (
+      fixture.debugElement.queryAll(By.directive(DataValueStub))[1]
+        .componentInstance as DataValueStub
+    ).aiWrite.emit();
+
+    expect(open).toHaveBeenCalledWith(
+      DataValueDraftDialogComponent,
+      expect.objectContaining({
+        data: expect.objectContaining({ sourceType: 'Phone' }) as unknown,
+      }),
+    );
+  });
+
+  /**
+   * Verifies: dismissing the writer leaves the event's values alone.
+   * Interacts with: MatDialog.open, afterClosed emitting undefined.
+   * Data: Title "Phishing wave"; Description with no value; the writer dismissed.
+   */
+  it('changes nothing when the writer is dismissed', async () => {
+    const ref = dismissedDialogRefStub<DataValueDraftDialogComponent, string>();
+    const { fixture, data } = await renderEventEdit(
+      { isEditor: true },
+      vi.fn(() => ref.dialogRef),
+      true,
+    );
+
+    (
+      fixture.debugElement.queryAll(By.directive(DataValueStub))[1]
+        .componentInstance as DataValueStub
+    ).aiWrite.emit();
+
+    expect(data.scenarioEvent.dataValues).toEqual([
+      {
+        id: 'dv-1',
+        scenarioEventId: 'se-1',
+        dataFieldId: 'df-title',
+        value: 'Phishing wave',
+      },
+    ]);
+  });
+
+  /**
+   * Verifies: Write with AI is offered only on prose: HTML columns and Gallery's summary, not short strings, list-backed fields,
+   * Gallery's status or typed fields.
+   * Interacts with: canAiWrite.
+   * Data: a Gallery Summary String; a plain String; a String chosen from a list; a String mapped to the Gallery Status; a DateTime field.
+   */
+  it('offers Write with AI on prose fields only', async () => {
+    const { fixture } = await renderEventEdit({ isEditor: true });
+    const dialog = fixture.componentInstance;
+
+    expect(
+      dialog.canAiWrite({
+        id: 'df-summary',
+        name: 'Summary',
+        dataType: DataFieldType.String,
+        galleryArticleParameter: 'Summary',
+      }),
+    ).toBe(true);
+    expect(
+      dialog.canAiWrite({
+        id: 'df-from',
+        name: 'From Org',
+        dataType: DataFieldType.String,
+        galleryArticleParameter: 'FromOrg',
+      }),
+    ).toBe(false);
+    expect(
+      dialog.canAiWrite({
+        id: 'df-list',
+        name: 'Priority',
+        dataType: DataFieldType.String,
+        isChosenFromList: true,
+      }),
+    ).toBe(false);
+    expect(
+      dialog.canAiWrite({
+        id: 'df-status',
+        name: 'Card Status',
+        dataType: DataFieldType.String,
+        galleryArticleParameter: 'Status',
+      }),
+    ).toBe(false);
+    expect(
+      dialog.canAiWrite({
+        id: 'df-when',
+        name: 'Simulated Time',
+        dataType: DataFieldType.DateTime,
+      }),
+    ).toBe(false);
   });
 });

@@ -140,6 +140,8 @@ project root for license information or contact permission@sei.cmu.edu for full 
                     [gallerySourceTypeOptions]="data.gallerySourceTypes"
                     [galleryItemStatusOptions]="data.galleryItemStatuses"
                     [userOptions]="data.userList"
+                    [canAiWrite]="canAiWrite(df)"
+                    (aiWrite)="writeWithAi(df)"
                   />
                 </div>
               }

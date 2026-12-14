@@ -76,7 +76,8 @@ export class MselScoringModelTabComponent implements OnInit, OnDestroy {
 
   readonly loggedInUserId = input<string>(undefined);
   readonly sourceGroup = viewChild(MatRadioGroup);
-  readonly authored = viewChild(MselScoringModelComponent);
+  // by its template name, so a test's stand-in editor is found too
+  readonly authored = viewChild<MselScoringModelComponent>('authoredEditor');
 
   msel = new MselPlus();
   private originalMsel = new MselPlus();
@@ -89,6 +90,16 @@ export class MselScoringModelTabComponent implements OnInit, OnDestroy {
   private unsubscribe$ = new Subject();
 
   constructor() {
+    // a build or Ask AI that authored the scoring model
+    this.mselDataService.scoringModelChanged$
+      .pipe(takeUntil(this.unsubscribe$))
+      .subscribe((mselId) => {
+        // the planner's unsaved edits are not dropped for it: it is loaded once they are saved or cancelled
+        if (mselId === this.msel.id) {
+          this.reloadWhenClean = true;
+          this.reloadIfClean();
+        }
+      });
     (this.mselQuery.selectActive() as Observable<MselPlus>)
       .pipe(takeUntil(this.unsubscribe$))
       .subscribe((msel) => {
@@ -97,7 +108,12 @@ export class MselScoringModelTabComponent implements OnInit, OnDestroy {
         }
         const isNewMsel = this.msel.id !== msel.id;
         Object.assign(this.originalMsel, msel);
-        Object.assign(this.msel, msel);
+        // the same MSEL loaded again (by Ask AI or a finished build) takes everything new but a link the planner has not saved
+        const unsavedLink =
+          !isNewMsel && this.hasPendingChanges()
+            ? { citeScoringModelId: this.msel.citeScoringModelId }
+            : {};
+        Object.assign(this.msel, msel, unsavedLink);
         if (isNewMsel) {
           this.isChanged = false;
           this.loadAuthoredScoringModel(msel.id);
@@ -225,6 +241,7 @@ export class MselScoringModelTabComponent implements OnInit, OnDestroy {
           this.isChanged = false;
           this.mselDataService.setAsDates(msel);
           this.mselDataService.updateStore(msel);
+          this.reloadIfClean();
         },
         // the edit stays up to be retried
         error: (err: HttpErrorResponse) => {
@@ -238,6 +255,28 @@ export class MselScoringModelTabComponent implements OnInit, OnDestroy {
   cancelChanges() {
     this.isChanged = false;
     Object.assign(this.msel, this.originalMsel);
+    this.reloadIfClean();
+  }
+
+  // a model authored while the planner had unsaved edits, loaded once they are gone
+  private reloadWhenClean = false;
+
+  // the planner saved the authored model, which is now the one there is
+  authoredSaved(model: MselScoringModel | null) {
+    this.authoredScoringModel = model;
+    this.reloadWhenClean = false;
+  }
+
+  // the planner discarded their edits to the authored model, so one authored meanwhile is loaded now
+  authoredDiscarded() {
+    this.reloadIfClean();
+  }
+
+  private reloadIfClean() {
+    if (this.reloadWhenClean && !this.hasPendingChanges() && this.msel.id) {
+      this.reloadWhenClean = false;
+      this.loadAuthoredScoringModel(this.msel.id);
+    }
   }
 
   hasPendingChanges(): boolean {

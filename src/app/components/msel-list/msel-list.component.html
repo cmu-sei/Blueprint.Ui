@@ -101,6 +101,16 @@ project root for license information or contact permission@sei.cmu.edu for full 
           >
             <mat-icon class="mdi-24px" fontIcon="mdi-plus-circle" />
           </button>
+          @if (canUseAi()) {
+            <button
+              mat-icon-button
+              (click)="draftWithAi()"
+              title="Draft MSEL with AI"
+              [disabled]="!canCreateMsels()"
+            >
+              <mat-icon class="mdi-24px" fontIcon="mdi-creation" />
+            </button>
+          }
           <button
             mat-icon-button
             [matMenuTriggerFor]="upload"

@@ -72,6 +72,8 @@ export class MselScoringModelComponent {
   /** The CITE scoring models the user can copy from. */
   readonly citeScoringModels = input<ScoringModel[]>([]);
   readonly scoringModelChange = output<MselScoringModel | null>();
+  // the edits were discarded, so the tab can load a model authored elsewhere meanwhile
+  readonly discarded = output<void>();
 
   readonly presets = SCORING_MODEL_PRESETS;
   startFrom = '';
@@ -230,6 +232,7 @@ export class MselScoringModelComponent {
 
   discard() {
     this.startEditing(this.saved);
+    this.discarded.emit();
   }
 
   // the model the API now holds: shown at once, and reported so the tab holds it too

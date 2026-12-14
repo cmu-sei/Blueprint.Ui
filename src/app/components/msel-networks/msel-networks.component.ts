@@ -43,6 +43,7 @@ import {
 import { CrucibleDialogService } from '@cmusei/crucible-common';
 import { Observable, Subject, Subscription, forkJoin, takeUntil } from 'rxjs';
 import { MselPlus } from 'src/app/data/msel/msel-data.service';
+import { MselDataService } from 'src/app/data/msel/msel-data.service';
 import { MselQuery } from 'src/app/data/msel/msel.query';
 import { OrganizationQuery } from 'src/app/data/organization/organization.query';
 import { TeamQuery } from 'src/app/data/team/team.query';
@@ -121,6 +122,7 @@ export class MselNetworksComponent implements OnInit, AfterViewInit, OnDestroy {
   readonly canEdit = input(false);
 
   private mselQuery = inject(MselQuery);
+  private mselDataService = inject(MselDataService);
   private teamQuery = inject(TeamQuery);
   private organizationQuery = inject(OrganizationQuery);
   private networkService = inject(NetworkService);
@@ -271,6 +273,13 @@ export class MselNetworksComponent implements OnInit, AfterViewInit, OnDestroy {
           this.hosts.set([]);
           this.expanded.set(new Set());
           this.mselId.set(msel.id);
+          this.load();
+        }
+      });
+    this.mselDataService.rangeChanged$
+      .pipe(takeUntil(this.unsubscribe$))
+      .subscribe((mselId) => {
+        if (mselId === this.mselId()) {
           this.load();
         }
       });

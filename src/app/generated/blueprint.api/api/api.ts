@@ -4,6 +4,8 @@
  project root for license information.
 */
 
+export * from './aiUsage.service';
+import { AiUsageService } from './aiUsage.service';
 export * from './card.service';
 import { CardService } from './card.service';
 export * from './cardTeam.service';
@@ -48,6 +50,8 @@ export * from './move.service';
 import { MoveService } from './move.service';
 export * from './msel.service';
 import { MselService } from './msel.service';
+export * from './mselBuild.service';
+import { MselBuildService } from './mselBuild.service';
 export * from './mselCasterExport.service';
 import { MselCasterExportService } from './mselCasterExport.service';
 export * from './mselCompetency.service';
@@ -104,4 +108,4 @@ export * from './userTeamRole.service';
 import { UserTeamRoleService } from './userTeamRole.service';
 export * from './xApi.service';
 import { XApiService } from './xApi.service';
-export const APIS = [CardService, CardTeamService, CasterService, CatalogService, CatalogInjectService, CatalogUnitService, CiteService, CiteActionService, CiteDutyService, CompetencyFrameworkService, DataFieldService, DataOptionService, DataValueService, GroupService, HealthCheckService, HostService, InjectService, InjectTypeService, InvitationService, LmtService, MoveService, MselService, MselCasterExportService, MselCompetencyService, MselImageService, MselPageService, MselScoringModelService, MselTechniqueService, MselUnitService, NetworkService, OrganizationService, PlayerService, PlayerApplicationService, PlayerApplicationTeamService, ProficiencyLevelService, ProficiencyScaleService, ScenarioEventService, SystemPermissionsService, SystemRolesService, TeamService, TeamCompetencyService, TeamUserService, TechniqueFrameworkService, TechniqueReleaseService, UnitService, UnitUserService, UserService, UserMselRoleService, UserTeamRoleService, XApiService];
+export const APIS = [AiUsageService, CardService, CardTeamService, CasterService, CatalogInjectService, CatalogService, CatalogUnitService, CiteActionService, CiteDutyService, CiteService, CompetencyFrameworkService, DataFieldService, DataOptionService, DataValueService, GroupService, HealthCheckService, HostService, InjectService, InjectTypeService, InvitationService, LmtService, MoveService, MselBuildService, MselCasterExportService, MselCompetencyService, MselImageService, MselPageService, MselScoringModelService, MselService, MselTechniqueService, MselUnitService, NetworkService, OrganizationService, PlayerApplicationService, PlayerApplicationTeamService, PlayerService, ProficiencyLevelService, ProficiencyScaleService, ScenarioEventService, SystemPermissionsService, SystemRolesService, TeamCompetencyService, TeamService, TeamUserService, TechniqueFrameworkService, TechniqueReleaseService, UnitService, UnitUserService, UserMselRoleService, UserService, UserTeamRoleService, XApiService];
