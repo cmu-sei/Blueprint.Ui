@@ -181,11 +181,6 @@ describe('DashboardComponent', () => {
   });
 
   /**
-   * Verifies: once the current user is known the dashboard loads the user's MSELs and offers a card for each kind it has.
-   * Interacts with: MselService.getMyJoinMsels / getMyLaunchMsels / getMyMsels (stubs), real CurrentUserStore through UserDataService.setCurrentUser.
-   * Data: one MSEL of each kind; no system permission.
-   */
-  /**
    * Verifies: each live card is a real link to its page, so middle-click, Ctrl+click and the context menu open it in
    * a new tab, and Enter on it opens it.
    * Interacts with: RouterLink, DashboardComponent template.
@@ -205,6 +200,11 @@ describe('DashboardComponent', () => {
     }
   });
 
+  /**
+   * Verifies: once the current user is known the dashboard loads the user's MSELs and offers a card for each kind it has.
+   * Interacts with: MselService.getMyJoinMsels / getMyLaunchMsels / getMyMsels (stubs), real CurrentUserStore through UserDataService.setCurrentUser.
+   * Data: one MSEL of each kind; no system permission.
+   */
   it('offers join, launch and build cards for the user MSELs', async () => {
     const { mselApi } = await renderDashboard({
       join: [ALPHA],
