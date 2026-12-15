@@ -41,13 +41,11 @@ project root for license information or contact permission@sei.cmu.edu for full 
       <!-- Main Grid -->
       <div class="mission-grid">
         <!-- JOIN card - always shown -->
-        <div
+        <a
           class="mission-card join-card"
           [class.disabled-card]="joinMselList.length === 0"
           [attr.aria-disabled]="joinMselList.length === 0"
-          tabindex="0"
-          role="button"
-          (click)="joinMselList.length > 0 && gotoUrl('join')"
+          [routerLink]="joinMselList.length > 0 ? '/join' : null"
         >
           <div class="card-corner-accent"></div>
           <div class="card-header">
@@ -73,24 +71,15 @@ project root for license information or contact permission@sei.cmu.edu for full 
             </div>
           </div>
           <div class="card-footer">
-            <button
-              mat-button
-              color="primary"
-              [disabled]="joinMselList.length === 0"
-            >
+            <span class="card-action">
               Join Event
               <mat-icon class="inline-icon" fontIcon="mdi-arrow-right" />
-            </button>
+            </span>
           </div>
-        </div>
+        </a>
 
         @if (launchMselList.length > 0) {
-          <div
-            class="mission-card launch-card"
-            tabindex="0"
-            role="button"
-            (click)="gotoUrl('launch')"
-          >
+          <a class="mission-card launch-card" routerLink="/launch">
             <div class="card-corner-accent"></div>
             <div class="card-header">
               <div class="card-icon">
@@ -111,22 +100,20 @@ project root for license information or contact permission@sei.cmu.edu for full 
               </div>
             </div>
             <div class="card-footer">
-              <button mat-button color="primary">
+              <span class="card-action">
                 Start Event
                 <mat-icon class="inline-icon" fontIcon="mdi-arrow-right" />
-              </button>
+              </span>
             </div>
-          </div>
+          </a>
         }
 
         <!-- BUILD card - always shown, greyed out for a user who has no events to build and cannot create one -->
-        <div
+        <a
           class="mission-card build-card"
           [class.disabled-card]="!canBuild"
           [attr.aria-disabled]="!canBuild"
-          tabindex="0"
-          role="button"
-          (click)="canBuild && gotoUrl('build')"
+          [routerLink]="canBuild ? '/build' : null"
         >
           <div class="card-corner-accent"></div>
           <div class="card-header">
@@ -152,21 +139,19 @@ project root for license information or contact permission@sei.cmu.edu for full 
             </div>
           </div>
           <div class="card-footer">
-            <button mat-button color="primary" [disabled]="!canBuild">
+            <span class="card-action">
               Manage Events
               <mat-icon class="inline-icon" fontIcon="mdi-arrow-right" />
-            </button>
+            </span>
           </div>
-        </div>
+        </a>
 
         <!-- ASSESS card - always shown, greyed out unless the user can assess a running event (Owner, Evaluator or system admin) -->
-        <div
+        <a
           class="mission-card assess-card"
           [class.disabled-card]="assessMselList.length === 0"
           [attr.aria-disabled]="assessMselList.length === 0"
-          tabindex="0"
-          role="button"
-          (click)="assessMselList.length > 0 && gotoUrl('assess')"
+          [routerLink]="assessMselList.length > 0 ? '/assess' : null"
         >
           <div class="card-corner-accent"></div>
           <div class="card-header">
@@ -194,16 +179,12 @@ project root for license information or contact permission@sei.cmu.edu for full 
             </div>
           </div>
           <div class="card-footer">
-            <button
-              mat-button
-              color="primary"
-              [disabled]="assessMselList.length === 0"
-            >
+            <span class="card-action">
               Assess Events
               <mat-icon class="inline-icon" fontIcon="mdi-arrow-right" />
-            </button>
+            </span>
           </div>
-        </div>
+        </a>
 
         @if (loadFailed) {
           <div class="mission-card empty-state">
