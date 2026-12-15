@@ -42,6 +42,10 @@ import {
   MselAdvanceDialogComponent,
   MselAdvanceDialogData,
 } from '../msel-advance-dialog/msel-advance-dialog.component';
+import {
+  AutomationResumeDialogComponent,
+  AutomationResumeDialogData,
+} from '../automation-resume-dialog/automation-resume-dialog.component';
 import { DurationViewComponent } from '../shared/duration-view/duration-view.component';
 import { FacilitatorViewComponent } from './facilitator-view.component';
 
@@ -1058,6 +1062,141 @@ describe('FacilitatorViewComponent', () => {
     expect(
       screen.getByRole('button', { name: 'Resume Automation' }),
     ).toBeInTheDocument();
+  });
+
+  describe('resuming', () => {
+    const PAUSED = { automationPaused: true, missedScheduleGraceSeconds: 300 };
+    // t-1 is due at its event time, 10:15, long past
+    const resumeData = (open: ReturnType<typeof vi.fn>) =>
+      (open.mock.calls[0] as [unknown, { data: AutomationResumeDialogData }])[1]
+        .data;
+
+    /**
+     * Verifies: Resume warns of a task whose time passed longer ago than the API's limit, which resuming would record as skipped; Cancel keeps the automation paused.
+     * Interacts with: tasksResumeWouldSkip, MatDialog.open (stub closing with nothing, as Cancel does), setMselAutomationPaused (stub).
+     * Data: paused; t-1 due at 10:15 with no run; a 300 s limit.
+     */
+    it('warns of the tasks it would skip, and Cancel keeps it paused', async () => {
+      const { executionApi, open } = await renderView({
+        execution: PAUSED,
+        runs: [],
+      });
+      open.mockReturnValue({ afterClosed: () => of(undefined) });
+
+      await userEvent
+        .setup()
+        .click(screen.getByRole('button', { name: 'Resume Automation' }));
+
+      expect(open).toHaveBeenCalledWith(
+        AutomationResumeDialogComponent,
+        expect.anything(),
+      );
+      expect(resumeData(open)).toEqual({
+        tasks: [
+          {
+            label: 'Event 1 › 1. Snapshot web-01',
+            dueAt: new Date('2026-01-01T10:15:00Z'),
+          },
+        ],
+        graceSeconds: 300,
+      });
+      expect(executionApi.setMselAutomationPaused).not.toHaveBeenCalled();
+    });
+
+    /**
+     * Verifies: confirming the warning resumes the automation.
+     * Interacts with: MatDialog.open (stub closing with true), setMselAutomationPaused (stub).
+     * Data: paused; t-1 past its time with no run.
+     */
+    it('resumes once the warning is confirmed', async () => {
+      const { executionApi, open } = await renderView({
+        execution: PAUSED,
+        runs: [],
+      });
+      open.mockReturnValue({ afterClosed: () => of(true) });
+
+      await userEvent
+        .setup()
+        .click(screen.getByRole('button', { name: 'Resume Automation' }));
+
+      expect(executionApi.setMselAutomationPaused).toHaveBeenCalledWith(
+        'msel-1',
+        { paused: false },
+      );
+    });
+
+    /**
+     * Verifies: with nothing to skip, Resume resumes at once: a task run by hand since its time has had its run, a scheduled one has been dealt with, and one within the limit still runs.
+     * Interacts with: tasksResumeWouldSkip, MatDialog.open (stub), setMselAutomationPaused (stub).
+     * Data: t-1 run by hand at 10:20, after its time; or scheduled; or a limit longer than the time since 10:15.
+     */
+    it.each([
+      {
+        label: 'a task run by hand since its time',
+        runs: [
+          {
+            ...structuredClone(RUNS[0]),
+            source: AutomationRunSource.Manual,
+            dueAt: new Date('2026-01-01T10:20:00Z'),
+          },
+        ],
+        grace: 300,
+      },
+      {
+        label: 'a task that was scheduled',
+        runs: [
+          {
+            ...structuredClone(RUNS[0]),
+            source: AutomationRunSource.Schedule,
+            dueAt: new Date('2026-01-01T10:15:00Z'),
+          },
+        ],
+        grace: 300,
+      },
+      { label: 'a task within the limit', runs: [], grace: 2_000_000_000 },
+    ])('resumes at once past $label', async ({ runs, grace }) => {
+      const { executionApi, open } = await renderView({
+        execution: { ...PAUSED, missedScheduleGraceSeconds: grace },
+        runs,
+      });
+
+      await userEvent
+        .setup()
+        .click(screen.getByRole('button', { name: 'Resume Automation' }));
+
+      expect(open).not.toHaveBeenCalled();
+      expect(executionApi.setMselAutomationPaused).toHaveBeenCalledWith(
+        'msel-1',
+        { paused: false },
+      );
+    });
+
+    /**
+     * Verifies: a task run by hand before its time does not count as its run, so it is still warned of.
+     * Interacts with: tasksResumeWouldSkip.
+     * Data: t-1 run by hand at 10:10, before its 10:15 time.
+     */
+    it('still warns of a task run by hand only before its time', async () => {
+      const { open } = await renderView({
+        execution: PAUSED,
+        runs: [
+          {
+            ...structuredClone(RUNS[0]),
+            source: AutomationRunSource.Manual,
+            dueAt: new Date('2026-01-01T10:10:00Z'),
+          },
+        ],
+      });
+      open.mockReturnValue({ afterClosed: () => of(undefined) });
+
+      await userEvent
+        .setup()
+        .click(screen.getByRole('button', { name: 'Resume Automation' }));
+
+      expect(resumeData(open).tasks.map((t) => t.label)).toEqual([
+        'Event 1 › 1. Snapshot web-01',
+      ]);
+    });
   });
 
   /**

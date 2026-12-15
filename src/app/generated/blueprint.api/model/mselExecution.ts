@@ -29,6 +29,10 @@ export interface MselExecution {
     currentGroupStartedAt?: Date | null;
     automationPaused?: boolean;
     /**
+     * How late a task due at its event time may start (Automation:MissedScheduleGraceSeconds): one whose time passed longer ago than this, as it may have during a pause, is recorded as skipped instead of run.
+     */
+    missedScheduleGraceSeconds?: number;
+    /**
      * Each scenario event\'s move and group: the numbers Gallery articles are pushed with.
      */
     positions?: Array<ScenarioEventPosition> | null;

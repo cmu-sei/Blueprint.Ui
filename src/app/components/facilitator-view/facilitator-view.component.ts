@@ -82,6 +82,7 @@ import {
   relativeTime,
   runCounts,
   scoreTasks,
+  tasksResumeWouldSkip,
 } from 'src/app/utilities/facilitation';
 import { isFinal } from 'src/app/utilities/automation-tasks';
 import {
@@ -97,6 +98,10 @@ import {
   MselAdvanceDialogComponent,
   MselAdvanceDialogData,
 } from '../msel-advance-dialog/msel-advance-dialog.component';
+import {
+  AutomationResumeDialogComponent,
+  AutomationResumeDialogData,
+} from '../automation-resume-dialog/automation-resume-dialog.component';
 import { DurationViewComponent } from '../shared/duration-view/duration-view.component';
 
 /**
@@ -767,12 +772,9 @@ export class FacilitatorViewComponent implements ScenarioEventView {
     // a move start starts its group 0, so it offers that group's tasks; the later groups' wait for their own start
     const eventIds = this.eventIdsOf(moveNumber, groupNumber ?? 0);
     const tasks = manualTasksOf(eventIds, this.tasksByEvent).map((task) => {
-      const index = (this.tasksByEvent.get(task.scenarioEventId) ?? []).indexOf(
-        task,
-      );
       return {
         task,
-        label: `${this.eventLabel(task.scenarioEventId)} › ${index + 1}. ${task.name}`,
+        label: this.taskLabel(task),
         cannotRun: this.isGoing(task)
           ? 'it is already running'
           : !task.repeatable && this.deploymentRuns.hasSucceeded(task.id)
@@ -794,11 +796,59 @@ export class FacilitatorViewComponent implements ScenarioEventView {
     });
   }
 
+  /**
+   * Pauses the automation, or resumes it. Before resuming, warns of the tasks whose event time passed so long ago that
+   * resuming records them as skipped; Cancel keeps it paused, so they can be run by hand first.
+   */
   togglePause() {
+    if (!this.isPaused) {
+      this.setPaused(true);
+      return;
+    }
+    const missed = tasksResumeWouldSkip(
+      [...this.tasksByEvent.values()].flat(),
+      new Map(this.mselScenarioEvents.map((e) => [e.id, e.deltaSeconds ?? 0])),
+      this.execution?.startTime ?? this.msel.startTime,
+      this.deploymentRuns,
+      this.execution?.missedScheduleGraceSeconds ?? 0,
+      new Date(),
+    );
+    if (missed.length === 0) {
+      this.setPaused(false);
+      return;
+    }
+    this.dialog
+      .open(AutomationResumeDialogComponent, {
+        width: '560px',
+        maxWidth: '90vw',
+        data: {
+          tasks: missed.map(({ task, dueAt }) => ({
+            label: this.taskLabel(task),
+            dueAt,
+          })),
+          graceSeconds: this.execution?.missedScheduleGraceSeconds ?? 0,
+        } satisfies AutomationResumeDialogData,
+      })
+      .afterClosed()
+      .pipe(take(1))
+      .subscribe((resume) => {
+        if (resume === true) this.setPaused(false);
+      });
+  }
+
+  /** "Event 4 › 1. Snapshot web-01": a task, by its event and its place among the event's tasks. */
+  private taskLabel(task: AutomationTask): string {
+    const index = (this.tasksByEvent.get(task.scenarioEventId) ?? []).indexOf(
+      task,
+    );
+    return `${this.eventLabel(task.scenarioEventId)} › ${index + 1}. ${task.name}`;
+  }
+
+  private setPaused(paused: boolean) {
     this.pausing.set(true);
     this.errorMessage.set('');
     this.executionData
-      .setPaused(this.msel.id, !this.isPaused)
+      .setPaused(this.msel.id, paused)
       .pipe(take(1))
       .subscribe({
         next: () => this.pausing.set(false),

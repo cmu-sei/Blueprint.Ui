@@ -48,6 +48,49 @@ export class DeploymentRuns {
   }
 }
 
+/** A task due at its event time that resuming the automation would record as skipped, and when it was due. */
+export interface MissedTask {
+  task: AutomationTask;
+  dueAt: Date;
+}
+
+/**
+ * The tasks resuming would record as skipped instead of running, as the API's scheduler decides: the enabled At Event
+ * Time tasks whose event time passed more than graceSeconds ago, with no run since. One run by hand since its time has
+ * had its run, and a scheduled one has been dealt with. Oldest first.
+ */
+export function tasksResumeWouldSkip(
+  tasks: AutomationTask[],
+  eventSeconds: Map<string, number>,
+  startTime: Date | string,
+  runs: DeploymentRuns,
+  graceSeconds: number,
+  now: Date,
+): MissedTask[] {
+  const start = new Date(startTime).valueOf();
+  return tasks
+    .filter(
+      (t) =>
+        t.enabled &&
+        t.triggerCondition === AutomationTrigger.AtEventTime &&
+        eventSeconds.has(t.scenarioEventId),
+    )
+    .map((task) => ({
+      task,
+      dueAt: new Date(start + eventSeconds.get(task.scenarioEventId) * 1000),
+    }))
+    .filter(
+      ({ task, dueAt }) =>
+        now.valueOf() - dueAt.valueOf() > graceSeconds * 1000 &&
+        !(runs.byTask.get(task.id) ?? []).some(
+          (r) =>
+            r.source === AutomationRunSource.Schedule ||
+            (!!r.dueAt && new Date(r.dueAt).valueOf() >= dueAt.valueOf()),
+        ),
+    )
+    .sort((a, b) => a.dueAt.valueOf() - b.dueAt.valueOf());
+}
+
 /** Why a task cannot be run by hand now, as the API would refuse it; empty when it can. */
 export function cannotRun(
   task: AutomationTask,
@@ -322,7 +365,7 @@ export function startedText(
 }
 
 /** A time as the Facilitator View says it: "02:00 PM". */
-function clockTime(at: Date | string): string {
+export function clockTime(at: Date | string): string {
   return new Date(at).toLocaleTimeString([], {
     hour: '2-digit',
     minute: '2-digit',
