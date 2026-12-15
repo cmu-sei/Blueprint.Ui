@@ -266,8 +266,9 @@
     }
   }
 
+  // still focusable, so a keyboard user can find it and hear it is disabled; muted rather than hidden
   &:focus {
-    outline: none;
+    outline-color: var(--mat-sys-outline);
   }
 }
 

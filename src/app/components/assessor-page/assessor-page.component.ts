@@ -101,6 +101,8 @@ export class AssessorPageComponent implements OnDestroy, OnInit {
         this.topbarText = this.topbarTextBase;
         const mselId = params.get('msel');
         if (mselId && this.selectedMselId !== mselId) {
+          // set first: setActive emits a cached MSEL at once, and only the open MSEL names the tab
+          this.selectedMselId = mselId;
           this.mselDataService.loadById(mselId);
           this.mselDataService.setActive(mselId);
           this.moveDataService.loadByMsel(mselId);
@@ -110,7 +112,6 @@ export class AssessorPageComponent implements OnDestroy, OnInit {
           this.dataValueDataService.loadByMsel(mselId);
           this.scenarioEventDataService.loadByMsel(mselId);
           this.userMselRoleDataService.loadByMsel(mselId);
-          this.selectedMselId = mselId;
         } else if (!mselId) {
           // Back to the list of events to assess.
           this.selectedMselId = '';

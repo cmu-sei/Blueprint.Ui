@@ -208,7 +208,8 @@ describe('HomeAppComponent', () => {
 
     store.add({ id: 'msel-2', name: 'Cold Iron' });
     store.setActive('msel-2');
-    expect(document.title).toMatch(/- Cold Iron$/);
+    // the test settings have no AppTitle, so the page's fallback prefixes the name
+    expect(document.title).toBe('Set AppTitle in Settings - Cold Iron');
 
     store.remove('msel-2');
     expect(document.title).toBe('Manage Events');

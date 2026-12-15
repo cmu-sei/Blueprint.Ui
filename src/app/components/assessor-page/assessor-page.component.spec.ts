@@ -350,6 +350,25 @@ describe('AssessorPageComponent', () => {
   });
 
   /**
+   * Verifies: opening an MSEL the store already holds titles the tab with it straight away, without waiting for another
+   * emission.
+   * Interacts with: Title (document.title), the real MselStore, ActivatedRoute query parameters (stub).
+   * Data: the list, then msel=msel-1, which the store already holds.
+   */
+  it('titles the tab for an MSEL the store already has', async () => {
+    const { fixture, setQueryParams } = await renderAssessorPage({
+      permissions: [SystemPermission.CreateMsels],
+      queryParams: {},
+    });
+    TestBed.inject(MselStore).add({ id: 'msel-1', name: 'Exercise Alpha' });
+
+    setQueryParams({ msel: 'msel-1' });
+    fixture.detectChanges();
+
+    expect(document.title).toBe('Set AppTitle in Settings - Exercise Alpha');
+  });
+
+  /**
    * Verifies: on the list, an MSEL that becomes active (one left active by another page, or one whose load finishes after
    * going back) does not replace the list's tab title.
    * Interacts with: Title (document.title), the real MselStore.
