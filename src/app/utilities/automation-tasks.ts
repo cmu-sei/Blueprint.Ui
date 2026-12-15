@@ -347,6 +347,38 @@ export function isFinal(status: AutomationStatus | undefined): boolean {
   return !!status && FINAL_STATUSES.includes(status);
 }
 
+/**
+ * A run and every run chained after it, at any depth, from runs in any order: the run first, then the rest in the
+ * order they were made. Empty when the run is not among them.
+ */
+export function runChain(
+  rootId: string,
+  runs: AutomationRun[],
+): AutomationRun[] {
+  const root = runs.find((r) => r.id === rootId);
+  if (!root) return [];
+  const ids = new Set([rootId]);
+  const chained: AutomationRun[] = [];
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const r of runs) {
+      if (r.parentRunId && ids.has(r.parentRunId) && !ids.has(r.id)) {
+        ids.add(r.id);
+        chained.push(r);
+        grew = true;
+      }
+    }
+  }
+  const made = (r: AutomationRun) =>
+    r.dateCreated ? new Date(r.dateCreated).valueOf() : 0;
+  return [root, ...chained.sort((a, b) => made(a) - made(b))];
+}
+
+/** Whether a run and the runs chained after it have all ended: a run's chained runs are made as it ends. */
+export function chainEnded(chain: AutomationRun[]): boolean {
+  return chain.length > 0 && chain.every((r) => isFinal(r.status));
+}
+
 /** The newest run of each task, from runs sorted newest first. */
 export function latestRunByTask(
   runs: AutomationRun[],

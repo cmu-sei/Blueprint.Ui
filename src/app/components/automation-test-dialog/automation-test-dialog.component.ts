@@ -23,7 +23,6 @@ import {
 import { EMPTY, Observable, interval, of } from 'rxjs';
 import {
   catchError,
-  filter,
   map,
   switchMap,
   take,
@@ -44,7 +43,8 @@ import { AutomationRunDataService } from 'src/app/data/automation-run/automation
 import { AutomationRunQuery } from 'src/app/data/automation-run/automation-run.query';
 import {
   AutomationTaskDraft,
-  isFinal,
+  chainEnded,
+  runChain,
   toFields,
 } from 'src/app/utilities/automation-tasks';
 import { AutomationStatusChipComponent } from '../automation-status-chip/automation-status-chip.component';
@@ -117,7 +117,8 @@ export class AutomationTestDialogComponent {
   readonly taskId = signal(this.data.taskId ?? this.data.tasks[0]?.id);
   readonly includeChain = signal(false);
   readonly preview = signal<AutomationVmPreview | undefined>(undefined);
-  readonly running = signal(false);
+  /** While the test is asked for, before its run is known. */
+  private readonly starting = signal(false);
   readonly errorMessage = signal('');
   readonly runId = signal<string | null>(null);
 
@@ -139,10 +140,24 @@ export class AutomationTestDialogComponent {
       !!this.data.deployedPlayerViewId &&
       this.playerViewId() === this.data.deployedPlayerViewId,
   );
-  readonly run$: Observable<AutomationRun | undefined> = toObservable(
-    this.runId,
-  ).pipe(
-    switchMap((id) => (id ? this.runQuery.selectEntity(id) : of(undefined))),
+  /** The test's run, then the runs of the tasks chained after it, which the API makes as each run ends. */
+  readonly chain$: Observable<AutomationRun[]> = toObservable(this.runId).pipe(
+    switchMap((id) =>
+      id
+        ? this.runQuery.selectAll().pipe(map((runs) => runChain(id, runs)))
+        : of<AutomationRun[]>([]),
+    ),
+  );
+  private readonly chain = toSignal(this.chain$, {
+    initialValue: [] as AutomationRun[],
+  });
+  /**
+   * Until the test's run and every run chained after it have ended. A run's end can reach the store before the run
+   * chained after it, so this may go off and on again for a moment; the poll waits for the whole chain.
+   */
+  readonly running = computed(
+    () =>
+      this.starting() || (this.chain().length > 0 && !chainEnded(this.chain())),
   );
   readonly previous$: Observable<AutomationRun[]> = toObservable(
     this.taskId,
@@ -236,7 +251,7 @@ export class AutomationTestDialogComponent {
   runTest() {
     const task = this.task();
     if (!task) return;
-    this.running.set(true);
+    this.starting.set(true);
     this.errorMessage.set('');
     this.runData
       .test({
@@ -250,10 +265,11 @@ export class AutomationTestDialogComponent {
       .subscribe({
         next: (run) => {
           this.runId.set(run.id);
-          this.watch(run.id);
+          this.starting.set(false);
+          this.watch(run);
         },
         error: (error: unknown) => {
-          this.running.set(false);
+          this.starting.set(false);
           this.errorMessage.set(
             problemText(error) ?? 'The test could not be started.',
           );
@@ -262,29 +278,29 @@ export class AutomationTestDialogComponent {
   }
 
   /**
-   * Follows the run to its end. Its updates arrive over SignalR for those who can open the Facilitator View; the
-   * API is also asked every two seconds, for an author who is not one of them.
+   * Follows the run and the runs chained after it to their end. Their updates arrive over SignalR for those who can
+   * open the Facilitator View, as everyone who may test a task can; the API is also asked every two seconds for the
+   * MSEL's test runs made since, which brings each run's results, until the whole chain has ended.
    */
-  private watch(id: string) {
+  private watch(run: AutomationRun) {
+    const since = run.dateCreated ? new Date(run.dateCreated) : undefined;
     interval(2000)
       .pipe(
         switchMap(() =>
           this.automationService
-            .getAutomationRun(id)
+            .getAutomationRunsByMsel(
+              this.data.mselId,
+              AutomationRunKind.Test,
+              undefined,
+              since,
+            )
             .pipe(catchError(() => EMPTY)),
         ),
-        takeWhile((run) => !isFinal(run.status), true),
+        tap((runs) => runs.forEach((r) => this.runData.updateStore(r))),
+        takeWhile((runs) => !chainEnded(runChain(run.id, runs)), true),
         takeUntilDestroyed(this.destroyRef),
       )
-      .subscribe((run) => this.runData.updateStore(run));
-    this.runQuery
-      .selectEntity(id)
-      .pipe(
-        filter((run) => isFinal(run?.status)),
-        take(1),
-        takeUntilDestroyed(this.destroyRef),
-      )
-      .subscribe(() => this.running.set(false));
+      .subscribe();
   }
 
   taskLabel(task: AutomationTaskDraft): string {

@@ -93,40 +93,50 @@ Released under a MIT (SEI)-style license. See LICENSE.md in the project root for
       <p role="alert" class="test-error">{{ errorMessage() }}</p>
     }
 
-    @if (run$ | async; as run) {
-      <div class="test-run" aria-live="polite">
-        <div class="test-run-status">
-          <app-automation-status-chip [status]="run.status" />
-          @if (run.statusDetail) {
-            <span class="test-note">{{ run.statusDetail }}</span>
-          }
-        </div>
-        @if ((run.results ?? []).length > 0) {
-          <table class="test-results">
-            <thead>
-              <tr>
-                <th scope="col">Iteration</th>
-                <th scope="col">VM</th>
-                <th scope="col">Status</th>
-                <th scope="col">Output</th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (r of run.results; track r.id) {
-                <tr>
-                  <td>{{ r.iteration }}</td>
-                  <td>{{ r.vmName || '—' }}</td>
-                  <td><app-automation-status-chip [status]="r.status" /></td>
-                  <td>
-                    <pre class="test-output">{{ r.actualOutput }}</pre>
-                    @if (r.outputTruncated) {
-                      <span class="test-note">(truncated)</span>
-                    }
-                  </td>
-                </tr>
+    @if (chain$ | async; as chain) {
+      <!-- the test's run, then the runs of the tasks chained after it, as the API makes them -->
+      <div aria-live="polite">
+        @for (run of chain; track run.id) {
+          <div class="test-run">
+            <div class="test-run-status">
+              @if (chain.length > 1) {
+                <span class="test-run-task">{{ run.taskName }}</span>
               }
-            </tbody>
-          </table>
+              <app-automation-status-chip [status]="run.status" />
+              @if (run.statusDetail) {
+                <span class="test-note">{{ run.statusDetail }}</span>
+              }
+            </div>
+            @if ((run.results ?? []).length > 0) {
+              <table class="test-results">
+                <thead>
+                  <tr>
+                    <th scope="col">Iteration</th>
+                    <th scope="col">VM</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Output</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (r of run.results; track r.id) {
+                    <tr>
+                      <td>{{ r.iteration }}</td>
+                      <td>{{ r.vmName || '—' }}</td>
+                      <td>
+                        <app-automation-status-chip [status]="r.status" />
+                      </td>
+                      <td>
+                        <pre class="test-output">{{ r.actualOutput }}</pre>
+                        @if (r.outputTruncated) {
+                          <span class="test-note">(truncated)</span>
+                        }
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            }
+          </div>
         }
       </div>
     }

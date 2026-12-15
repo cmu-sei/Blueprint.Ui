@@ -63,11 +63,12 @@ async function renderTest(
     preview?: AutomationVmPreview;
     previewFor?: (viewId: string) => Observable<AutomationVmPreview>;
     actions?: () => Observable<AutomationActionDefinition[]>;
-    run?: () => Observable<AutomationRun>;
+    /** The answer to the dialog's poll of the MSEL's test runs. */
+    poll?: () => Observable<AutomationRun[]>;
     views?: () => ReturnType<PlayerService['getMyPlayerViews']>;
   } = {},
 ) {
-  const runs = new Subject<AutomationRun>();
+  const runs = new Subject<AutomationRun[]>();
   const automationApi = {
     getAutomationActions: vi.fn(
       apis.actions ?? (() => of(structuredClone([POWER_ON, SITUATION]))),
@@ -92,18 +93,21 @@ async function renderTest(
         results: [],
       }),
     ),
-    getAutomationRun: vi.fn(apis.run ?? (() => runs.asObservable())),
-    getAutomationRunsByMsel: vi.fn(() =>
-      of<AutomationRun[]>([
-        {
-          id: 'old-1',
-          mselId: 'msel-1',
-          automationTaskId: 't-1',
-          kind: AutomationRunKind.Test,
-          status: AutomationStatus.Failed,
-          dateCreated: new Date('2026-01-01T10:58:00Z'),
-        },
-      ]),
+    // a task's earlier tests are read by its id; the poll that follows a test asks for every test run since it
+    getAutomationRunsByMsel: vi.fn(
+      (_mselId: string, _kind?: AutomationRunKind, taskId?: string) =>
+        !taskId
+          ? (apis.poll ?? (() => runs.asObservable()))()
+          : of<AutomationRun[]>([
+              {
+                id: 'old-1',
+                mselId: 'msel-1',
+                automationTaskId: 't-1',
+                kind: AutomationRunKind.Test,
+                status: AutomationStatus.Failed,
+                dateCreated: new Date('2026-01-01T10:58:00Z'),
+              },
+            ]),
     ),
   } satisfies ApiStub<AutomationService>;
   const playerApi = {
@@ -169,7 +173,7 @@ describe('AutomationTestDialogComponent', () => {
 
   /**
    * Verifies: Run Test sends the task as it is in the editor, saved or not, with the view and chain choice; the run's progress and results follow it to its end, and the earlier tests are listed.
-   * Interacts with: AutomationService.testAutomationTask and getAutomationRun (stubs), the run store.
+   * Interacts with: AutomationService.testAutomationTask and the getAutomationRunsByMsel poll (stubs), the run store.
    * Data: saved task t-1 with the chain included; a result on WS-01 that succeeds; an earlier failed test.
    */
   it('runs the test and follows its results', async () => {
@@ -196,32 +200,138 @@ describe('AutomationTestDialogComponent', () => {
     );
     expect(screen.getByRole('button', { name: 'Running…' })).toBeDisabled();
 
-    // the dialog asks the API for the run every two seconds
+    // the dialog asks the API for the MSEL's test runs every two seconds
     await vi.waitFor(
       () =>
-        expect(automationApi.getAutomationRun).toHaveBeenCalledWith('test-1'),
+        expect(automationApi.getAutomationRunsByMsel).toHaveBeenCalledWith(
+          'msel-1',
+          AutomationRunKind.Test,
+          undefined,
+          undefined,
+        ),
       { timeout: 4000 },
     );
-    runs.next({
-      id: 'test-1',
-      kind: AutomationRunKind.Test,
-      automationTaskId: 't-1',
-      status: AutomationStatus.Succeeded,
-      results: [
-        {
-          id: 'res-1',
-          runId: 'test-1',
-          iteration: 1,
-          vmName: 'WS-01',
-          status: AutomationStatus.Succeeded,
-          actualOutput: 'powered on',
-        },
-      ],
-    });
+    runs.next([
+      {
+        id: 'test-1',
+        kind: AutomationRunKind.Test,
+        automationTaskId: 't-1',
+        status: AutomationStatus.Succeeded,
+        results: [
+          {
+            id: 'res-1',
+            runId: 'test-1',
+            iteration: 1,
+            vmName: 'WS-01',
+            status: AutomationStatus.Succeeded,
+            actualOutput: 'powered on',
+          },
+        ],
+      },
+    ]);
     fixture.detectChanges();
 
     expect(screen.getByRole('cell', { name: 'WS-01' })).toBeInTheDocument();
     expect(screen.getByText('powered on')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Run Test' })).toBeEnabled();
+  });
+
+  /**
+   * Verifies: with the chain included, the runs of the tasks chained after the test show under it, each named, with
+   * their results, and the test runs until the last of them ends, not when its own run does.
+   * Interacts with: the getAutomationRunsByMsel poll (stub), runChain, chainEnded, the run store.
+   * Data: the test of t-1 succeeds; "Notify Blue" is chained on it, and "Notify Red" on that, each waiting, then succeeding.
+   */
+  it('follows the runs chained after the test to their end', async () => {
+    const { runs, fixture } = await renderTest();
+    const user = userEvent.setup();
+    await user.click(
+      screen.getByRole('checkbox', { name: /chained after it/ }),
+    );
+    await user.click(screen.getByRole('button', { name: 'Run Test' }));
+
+    const run = (
+      id: string,
+      taskName: string,
+      status: AutomationStatus,
+      parentRunId?: string,
+      output?: string,
+    ): AutomationRun => ({
+      id,
+      taskName,
+      parentRunId,
+      kind: AutomationRunKind.Test,
+      status,
+      dateCreated: new Date(`2026-01-01T11:00:0${id.length % 10}Z`),
+      results: output
+        ? [
+            {
+              id: `res-${id}`,
+              runId: id,
+              iteration: 1,
+              status,
+              actualOutput: output,
+            },
+          ]
+        : [],
+    });
+    const test = run(
+      'test-1',
+      'Power on WS-01',
+      AutomationStatus.Succeeded,
+      undefined,
+      'powered on',
+    );
+    // another test of the MSEL, not chained from this one, is left out
+    const other = run('other-1', 'Elsewhere', AutomationStatus.Running);
+
+    await vi.waitFor(() => expect(runs.observed).toBe(true), { timeout: 4000 });
+    runs.next(
+      // each poll answers new objects, as the API does: the store freezes the ones it is given
+      structuredClone([
+        test,
+        other,
+        run(
+          'blue-1',
+          'Notify Blue',
+          AutomationStatus.Succeeded,
+          'test-1',
+          'sent to blue',
+        ),
+        run('red-1x', 'Notify Red', AutomationStatus.Pending, 'blue-1'),
+      ]),
+    );
+    fixture.detectChanges();
+
+    expect(screen.getByText('Notify Blue')).toBeInTheDocument();
+    expect(screen.getByText('sent to blue')).toBeInTheDocument();
+    expect(screen.getByText('Notify Red')).toBeInTheDocument();
+    expect(screen.queryByText('Elsewhere')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Running…' })).toBeDisabled();
+
+    runs.next(
+      // each poll answers new objects, as the API does: the store freezes the ones it is given
+      structuredClone([
+        test,
+        run(
+          'blue-1',
+          'Notify Blue',
+          AutomationStatus.Succeeded,
+          'test-1',
+          'sent to blue',
+        ),
+        run(
+          'red-1x',
+          'Notify Red',
+          AutomationStatus.Succeeded,
+          'blue-1',
+          'sent to red',
+        ),
+      ]),
+    );
+    fixture.detectChanges();
+
+    expect(screen.getByText('sent to red')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Run Test' })).toBeEnabled();
   });
 
@@ -288,13 +398,13 @@ describe('AutomationTestDialogComponent', () => {
 
   /**
    * Verifies: when asking the API for the run keeps failing, the dialog keeps waiting without an error, and the run's end still arrives through the store.
-   * Interacts with: the two-second poll of getAutomationRun (stub that always fails), AutomationRunDataService.updateStore.
+   * Interacts with: the two-second poll of getAutomationRunsByMsel (stub that always fails), AutomationRunDataService.updateStore.
    * Data: the saved Power on task; every poll errors; the run then succeeds over SignalR.
    */
   it('keeps following a run its polls cannot read', async () => {
     const { automationApi, fixture } = await renderTest(
       {},
-      { run: () => throwError(() => new Error('down')) },
+      { poll: () => throwError(() => new Error('down')) },
     );
     await userEvent
       .setup()
@@ -302,7 +412,12 @@ describe('AutomationTestDialogComponent', () => {
 
     await vi.waitFor(
       () =>
-        expect(automationApi.getAutomationRun).toHaveBeenCalledWith('test-1'),
+        expect(automationApi.getAutomationRunsByMsel).toHaveBeenCalledWith(
+          'msel-1',
+          AutomationRunKind.Test,
+          undefined,
+          undefined,
+        ),
       { timeout: 4000 },
     );
     fixture.detectChanges();

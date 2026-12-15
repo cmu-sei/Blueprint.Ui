@@ -27,6 +27,14 @@
   gap: 12px;
 }
 
+.test-run + .test-run {
+  margin-top: 16px;
+}
+
+.test-run-task {
+  font: var(--mat-sys-title-small);
+}
+
 .test-results {
   width: 100%;
   border-collapse: collapse;
