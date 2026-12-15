@@ -45,6 +45,8 @@ project root for license information or contact permission@sei.cmu.edu for full 
           class="mission-card join-card"
           [class.disabled-card]="joinMselList.length === 0"
           [attr.aria-disabled]="joinMselList.length === 0"
+          [attr.role]="joinMselList.length === 0 ? 'link' : null"
+          [attr.tabindex]="joinMselList.length === 0 ? 0 : null"
           [routerLink]="joinMselList.length > 0 ? '/join' : null"
         >
           <div class="card-corner-accent"></div>
@@ -113,6 +115,8 @@ project root for license information or contact permission@sei.cmu.edu for full 
           class="mission-card build-card"
           [class.disabled-card]="!canBuild"
           [attr.aria-disabled]="!canBuild"
+          [attr.role]="!canBuild ? 'link' : null"
+          [attr.tabindex]="!canBuild ? 0 : null"
           [routerLink]="canBuild ? '/build' : null"
         >
           <div class="card-corner-accent"></div>
@@ -151,6 +155,8 @@ project root for license information or contact permission@sei.cmu.edu for full 
           class="mission-card assess-card"
           [class.disabled-card]="assessMselList.length === 0"
           [attr.aria-disabled]="assessMselList.length === 0"
+          [attr.role]="assessMselList.length === 0 ? 'link' : null"
+          [attr.tabindex]="assessMselList.length === 0 ? 0 : null"
           [routerLink]="assessMselList.length > 0 ? '/assess' : null"
         >
           <div class="card-corner-accent"></div>

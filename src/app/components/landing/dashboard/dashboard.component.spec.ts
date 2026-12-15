@@ -197,6 +197,8 @@ describe('DashboardComponent', () => {
       const link = screen.getByRole('link', { name: new RegExp(`^${title}`) });
       expect(link).toBe(card(title));
       expect(link).toHaveAttribute('href', href);
+      expect(link).not.toHaveAttribute('aria-disabled', 'true');
+      expect(link).not.toHaveAttribute('tabindex');
     }
   });
 
@@ -258,6 +260,9 @@ describe('DashboardComponent', () => {
     expect(build).toHaveClass('disabled-card');
     expect(build).toHaveAttribute('aria-disabled', 'true');
     expect(build).not.toHaveAttribute('href');
+    // still reachable by keyboard and announced as a disabled link
+    expect(build).toHaveAttribute('role', 'link');
+    expect(build).toHaveAttribute('tabindex', '0');
     expect(
       within(build).getByText(
         'You have no events to build, and no permission to create one',
