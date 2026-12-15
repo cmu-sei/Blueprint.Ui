@@ -196,6 +196,25 @@ describe('HomeAppComponent', () => {
   });
 
   /**
+   * Verifies: an open MSEL's tab names the MSEL, and the tab goes back to Manage Events when that MSEL is deleted and
+   * the page returns to the list.
+   * Interacts with: Title (document.title), the real MselStore, Router.navigate (spy).
+   * Data: the page is opened for msel-2 (Cold Iron), which then arrives and is deleted.
+   */
+  it('titles the tab for the open MSEL and back to the list', async () => {
+    await renderHome({ mselId: 'msel-2' });
+    vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    const store = TestBed.inject(MselStore);
+
+    store.add({ id: 'msel-2', name: 'Cold Iron' });
+    store.setActive('msel-2');
+    expect(document.title).toMatch(/- Cold Iron$/);
+
+    store.remove('msel-2');
+    expect(document.title).toBe('Manage Events');
+  });
+
+  /**
    * Verifies: calling logout lets its rejected promise escape (current behavior).
    * Interacts with: ComnAuthService.logout, captureUnhandledRejections.
    * Data: logout rejects with a metadata request failure; no template calls this method.
