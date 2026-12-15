@@ -266,10 +266,8 @@
     }
   }
 
-  // still focusable, so a keyboard user can find it and hear it is disabled; muted rather than hidden
-  &:focus {
-    outline-color: var(--mat-sys-outline);
-  }
+  // A greyed-out card stays focusable, so a keyboard user can find it and hear it is disabled. It keeps the card's
+  // primary focus outline: a muted one, faded further by the opacity above, would be too faint to see.
 }
 
 .card-title-section {
