@@ -227,6 +227,11 @@ async function renderView(
     /** Changes to the server's execution, as every read answers it. */
     execution?: Partial<MselExecution>;
     runs?: AutomationRun[];
+    /**
+     * The execution the store already holds when the view opens, as the MSEL editor's read at the MSEL's opening
+     * leaves it; the test's own read after the render is then left out, so only the view's reads answer.
+     */
+    stale?: MselExecution;
   } = {},
 ) {
   const {
@@ -239,6 +244,7 @@ async function renderView(
     firstExecution,
     execution = {},
     runs = RUNS,
+    stale,
   } = options;
   const executionApi = {
     getMselExecution: vi.fn(() =>
@@ -310,11 +316,23 @@ async function renderView(
       ]),
       seeded(AutomationTaskStore, tasks),
       seeded(AutomationRunStore, runs),
+      ...(stale
+        ? [
+            {
+              provide: MselExecutionDataService,
+              useFactory: () => {
+                const service = new MselExecutionDataService();
+                service.updateStore(structuredClone(stale));
+                return service;
+              },
+            },
+          ]
+        : []),
     ],
     inputs: { canFacilitate, loggedInUserId: 'user-me' },
   });
   // the server's positions arrive after the first render
-  TestBed.inject(MselExecutionDataService).load('msel-1');
+  if (!stale) TestBed.inject(MselExecutionDataService).load('msel-1');
   rendered.fixture.detectChanges();
   return { ...rendered, executionApi, open };
 }
@@ -751,6 +769,84 @@ describe('FacilitatorViewComponent', () => {
    * Data: no move started, no CITE or Gallery; move 1 has only Phishing wave's At Event Time task t-1, move 2 two
    * manual tasks.
    */
+  describe('after a push or Remove Integrations', () => {
+    // the MSEL as Remove Integrations leaves it, and the execution the API then answers
+    const REMOVED: Partial<Msel> = {
+      status: MselItemStatus.Approved,
+      currentMoveNumber: undefined,
+      currentGroupNumber: undefined,
+    };
+    const UNDEPLOYED: Partial<MselExecution> = {
+      status: MselItemStatus.Approved,
+      mselRunId: null,
+      currentMoveNumber: null,
+      currentGroupNumber: null,
+    };
+
+    /**
+     * Verifies: the view reads the execution when it opens, so the MSEL editor's tab, opened after Remove Integrations on another tab, does not count the removed deployment's runs.
+     * Interacts with: the execution store as the editor left it, the view's own read when it opens.
+     * Data: the store holds the deployed execution (MSEL run dep-1, whose t-1 run failed); the API answers it undeployed.
+     */
+    it('forgets the removed deployment when it opens', async () => {
+      const { executionApi } = await renderView({
+        msel: REMOVED,
+        execution: UNDEPLOYED,
+        stale: EXECUTION,
+      });
+
+      expect(executionApi.getMselExecution).toHaveBeenCalledWith('msel-1');
+      expect(screen.getByText('0 failed')).toBeInTheDocument();
+      expect(screen.queryByText('1 failed')).not.toBeInTheDocument();
+    });
+
+    /**
+     * Verifies: Remove Integrations while the view is open drops the deployment's runs at once, before the execution is read again.
+     * Interacts with: the MSEL's update (its status alone changing), MselExecutionDataService.live, a read that never answers.
+     * Data: the deployed MSEL, whose t-1 run failed; the MSEL updated to Approved at the same move.
+     */
+    it('drops the runs as soon as the MSEL is no longer deployed', async () => {
+      const { executionApi, fixture } = await renderView();
+      expect(screen.getByText('1 failed')).toBeInTheDocument();
+      executionApi.getMselExecution.mockReturnValue(
+        new Subject<MselExecution>(),
+      );
+
+      TestBed.inject(MselStore).update('msel-1', {
+        status: MselItemStatus.Approved,
+      });
+      fixture.detectChanges();
+
+      expect(screen.getByText('0 failed')).toBeInTheDocument();
+    });
+
+    /**
+     * Verifies: a push while the view is open counts the new deployment's runs, which the execution's new MSEL run names.
+     * Interacts with: the MSEL's update (Approved to Deployed), the read it asks for.
+     * Data: an undeployed MSEL; the new deployment's MSEL run dep-2, whose t-1 run failed.
+     */
+    it('counts the new deployment after a push', async () => {
+      const { executionApi, fixture } = await renderView({
+        msel: REMOVED,
+        execution: UNDEPLOYED,
+        runs: [{ ...structuredClone(RUNS[0]), mselRunId: 'dep-2' }],
+      });
+      expect(screen.getByText('0 failed')).toBeInTheDocument();
+      executionApi.getMselExecution.mockReturnValue(
+        of({ ...structuredClone(EXECUTION), mselRunId: 'dep-2' }),
+      );
+
+      TestBed.inject(MselStore).update('msel-1', {
+        status: MselItemStatus.Deployed,
+        currentMoveNumber: 1,
+        currentGroupNumber: 0,
+      });
+      fixture.detectChanges();
+
+      expect(screen.getByText('1 failed')).toBeInTheDocument();
+    });
+  });
+
   describe('a move that runs on its own', () => {
     const NO_INTEGRATIONS = {
       msel: { ...NOT_STARTED.msel, useGallery: false },

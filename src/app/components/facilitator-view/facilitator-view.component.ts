@@ -217,10 +217,12 @@ export class FacilitatorViewComponent implements ScenarioEventView {
         const before = this.msel;
         this.msel = { ...msel } as MselPlus;
         // another facilitator's start or pause reaches this view as the MSEL's update: it is newer than the execution
-        // read before it, including a first read still unanswered
+        // read before it, including a first read still unanswered. So does a push or Remove Integrations, which
+        // changes the MSEL's status and the MSEL run whose runs count: one that is not deployed has none.
         if (
           !changed &&
-          (before.automationPaused !== msel.automationPaused ||
+          (before.status !== msel.status ||
+            before.automationPaused !== msel.automationPaused ||
             before.currentMoveNumber !== msel.currentMoveNumber ||
             before.currentGroupNumber !== msel.currentGroupNumber ||
             String(before.currentGroupStartedAt ?? '') !==
@@ -228,6 +230,10 @@ export class FacilitatorViewComponent implements ScenarioEventView {
         ) {
           // it outranks every read asked for before it, and the execution is read again
           this.executionData.live(msel.id, {
+            status: msel.status,
+            ...(msel.status !== MselItemStatus.Deployed
+              ? { mselRunId: null }
+              : {}),
             automationPaused: msel.automationPaused,
             currentMoveNumber: msel.currentMoveNumber,
             currentGroupNumber: msel.currentGroupNumber,
@@ -367,6 +373,9 @@ export class FacilitatorViewComponent implements ScenarioEventView {
 
   private watchExecution(mselId: string) {
     this.executionMselId = mselId;
+    // read it again: the MSEL editor creates this view only while its tab is shown, and keeps the execution it read
+    // when the MSEL opened, which a push or Remove Integrations on another tab has since left behind
+    this.executionData.load(mselId);
     this.executionData
       .select(mselId)
       .pipe(takeUntilDestroyed(this.destroyRef))
