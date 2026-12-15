@@ -3,7 +3,7 @@
 
 import { describe, it, expect } from 'vitest';
 import { Component, input, output } from '@angular/core';
-import { ComponentFixture } from '@angular/core/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { ActivatedRoute, Params } from '@angular/router';
 import { MatIconModule } from '@angular/material/icon';
@@ -19,6 +19,7 @@ import {
 } from 'src/app/generated/blueprint.api';
 import { PermissionDataService } from 'src/app/data/permission/permission-data.service';
 import { AssessorPageComponent } from './assessor-page.component';
+import { MselStore } from 'src/app/data/msel/msel.store';
 import { activatedRouteStub } from 'src/app/test-utils/activated-route';
 import { renderComponent } from 'src/app/test-utils/render-component';
 import { permissionApiStubs } from 'src/app/test-utils/mock-permission-data.service';
@@ -330,7 +331,8 @@ describe('AssessorPageComponent', () => {
       permissions: [SystemPermission.CreateMsels],
     });
     await fixture.whenStable();
-    expect(document.title).toMatch(/- Exercise Alpha$/);
+    // the test settings have no AppTitle, so the page's fallback prefixes the name
+    expect(document.title).toBe('Set AppTitle in Settings - Exercise Alpha');
 
     setQueryParams({});
     fixture.detectChanges();
@@ -344,6 +346,23 @@ describe('AssessorPageComponent', () => {
    */
   it('titles the list tab Assess Events', async () => {
     await renderAssessorPage({ queryParams: {} });
+    expect(document.title).toBe('Assess Events');
+  });
+
+  /**
+   * Verifies: on the list, an MSEL that becomes active (one left active by another page, or one whose load finishes after
+   * going back) does not replace the list's tab title.
+   * Interacts with: Title (document.title), the real MselStore.
+   * Data: no query parameters; Exercise Bravo (msel-9) becomes active.
+   */
+  it('keeps the list tab title when another MSEL becomes active', async () => {
+    const { fixture } = await renderAssessorPage({ queryParams: {} });
+    const store = TestBed.inject(MselStore);
+
+    store.add({ id: 'msel-9', name: 'Exercise Bravo' });
+    store.setActive('msel-9');
+    fixture.detectChanges();
+
     expect(document.title).toBe('Assess Events');
   });
 });

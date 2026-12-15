@@ -89,6 +89,12 @@ export class AssessorPageComponent implements OnDestroy, OnInit {
   private canEditMsels = false;
 
   constructor() {
+    // read before the subscriptions below, which can emit at once and build the open MSEL's title from these
+    this.appTitle =
+      this.settingsService.settings.AppTitle || 'Set AppTitle in Settings';
+    this.topbarTextBase =
+      this.settingsService.settings.AppTopBarText || this.topbarTextBase;
+    this.topbarText = this.topbarTextBase;
     this.activatedRoute.queryParamMap
       .pipe(takeUntil(this.unsubscribe$))
       .subscribe((params) => {
@@ -119,22 +125,17 @@ export class AssessorPageComponent implements OnDestroy, OnInit {
         if (msel) {
           this.msel = msel;
           this.updateRolePermissions();
-          const prefix = this.appTitle + ' - ';
-          this.topbarText = prefix + msel.name;
-          this.titleService.setTitle(prefix + msel.name);
+          // Only the MSEL the page is open on names the tab: on the list, a stale active MSEL, or one whose load
+          // finishes after going back, must not replace the list's title.
+          if (msel.id === this.selectedMselId) {
+            const prefix = this.appTitle + ' - ';
+            this.topbarText = prefix + msel.name;
+            this.titleService.setTitle(prefix + msel.name);
+          }
         } else {
           this.msel = { name: '' };
         }
       });
-
-    this.appTitle =
-      this.settingsService.settings.AppTitle || 'Set AppTitle in Settings';
-    if (!this.selectedMselId) {
-      this.titleService.setTitle(this.listTitle);
-    }
-    this.topbarTextBase =
-      this.settingsService.settings.AppTopBarText || this.topbarTextBase;
-    this.topbarText = this.topbarTextBase;
   }
 
   ngOnInit() {
