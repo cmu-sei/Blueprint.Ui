@@ -89,7 +89,7 @@ async function renderAssessorPage(
   // AssessorPageComponent loads the permissions itself in ngOnInit, so the
   // real service is provided over the stubbed endpoint, without priming it.
   const permissionApis = permissionApiStubs({ system: permissions });
-  const { route } = activatedRouteStub(queryParams);
+  const { route, setQueryParams } = activatedRouteStub(queryParams);
   const rendered = await renderComponent(AssessorPageComponent, {
     imports: [MatIconModule],
     childStubs: [
@@ -115,7 +115,7 @@ async function renderAssessorPage(
     ],
   });
   rendered.fixture.detectChanges();
-  return { ...rendered, apis };
+  return { ...rendered, apis, setQueryParams };
 }
 
 function assessorView(
@@ -317,5 +317,33 @@ describe('AssessorPageComponent', () => {
     expect(fixture.debugElement.query(By.directive(AssessStub))).not.toBeNull();
     expect(assessorView(fixture)).toBeUndefined();
     expect(apis.msel.getMsel).not.toHaveBeenCalled();
+  });
+
+  /**
+   * Verifies: the list's browser tab is titled Assess Events, like the dashboard card, so it can be told from the other
+   * pages' tabs; an open MSEL's tab names the MSEL, and going back to the list titles the tab Assess Events again.
+   * Interacts with: Title (document.title), ActivatedRoute query parameters (stub), the MSEL endpoints (stubs).
+   * Data: msel=msel-1 (Exercise Alpha), then no msel parameter; CreateMsels.
+   */
+  it('titles the tab for the list and for the open event', async () => {
+    const { fixture, setQueryParams } = await renderAssessorPage({
+      permissions: [SystemPermission.CreateMsels],
+    });
+    await fixture.whenStable();
+    expect(document.title).toMatch(/- Exercise Alpha$/);
+
+    setQueryParams({});
+    fixture.detectChanges();
+    expect(document.title).toBe('Assess Events');
+  });
+
+  /**
+   * Verifies: opened with no event chosen, the tab is titled Assess Events.
+   * Interacts with: Title (document.title).
+   * Data: no query parameters.
+   */
+  it('titles the list tab Assess Events', async () => {
+    await renderAssessorPage({ queryParams: {} });
+    expect(document.title).toBe('Assess Events');
   });
 });

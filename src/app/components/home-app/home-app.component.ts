@@ -99,6 +99,8 @@ export class HomeAppComponent implements OnDestroy, OnInit {
   mselList = this.mselQuery.selectAll();
   selectedMselId = '';
   appTitle = '';
+  // the tab title on the list of events, like the dashboard card's label; an open MSEL's tab names the MSEL
+  private readonly listTitle = 'Manage Events';
   permissions: SystemPermission[] = [];
   readonly SystemPermission = SystemPermission;
   // the MSEL that was active, so the page leaves only when that one goes, not while another is still loading or being created
@@ -110,7 +112,7 @@ export class HomeAppComponent implements OnDestroy, OnInit {
     this.healthCheck();
     this.appTitle =
       this.settingsService.settings.AppTitle || 'Set AppTitle in Settings';
-    this.titleService.setTitle(this.appTitle);
+    this.titleService.setTitle(this.listTitle);
     this.topbarTextBase =
       this.settingsService.settings.AppTopBarText || this.topbarTextBase;
     this.topbarText = this.topbarTextBase;
@@ -126,7 +128,7 @@ export class HomeAppComponent implements OnDestroy, OnInit {
           this.mselDataService.setActive('');
           this.signalRService.clearPresence();
           this.topbarText = this.topbarTextBase;
-          this.titleService.setTitle(this.appTitle);
+          this.titleService.setTitle(this.listTitle);
         }
       });
     // subscribe to the selected MSEL
@@ -147,7 +149,7 @@ export class HomeAppComponent implements OnDestroy, OnInit {
           this.activeMselId = '';
           this.selectedMselId = '';
           this.topbarText = this.topbarTextBase;
-          this.titleService.setTitle(this.appTitle);
+          this.titleService.setTitle(this.listTitle);
           this.router.navigate(['/build']);
         }
       });

@@ -78,6 +78,8 @@ export class AssessorPageComponent implements OnDestroy, OnInit {
   topbarTextBase = 'Set AppTopBarText in Settings';
   topbarText = 'blank';
   appTitle = '';
+  // the tab title on the list of events, like the dashboard card's label; an open MSEL's tab names the MSEL
+  private readonly listTitle = 'Assess Events';
   userMselRole: UserMselRole | null = null;
   canEditAssessorPage = false;
   canViewAssessorPage = false;
@@ -106,6 +108,7 @@ export class AssessorPageComponent implements OnDestroy, OnInit {
         } else if (!mselId) {
           // Back to the list of events to assess.
           this.selectedMselId = '';
+          this.titleService.setTitle(this.listTitle);
           this.updateRolePermissions();
         }
       });
@@ -126,7 +129,9 @@ export class AssessorPageComponent implements OnDestroy, OnInit {
 
     this.appTitle =
       this.settingsService.settings.AppTitle || 'Set AppTitle in Settings';
-    this.titleService.setTitle(this.appTitle);
+    if (!this.selectedMselId) {
+      this.titleService.setTitle(this.listTitle);
+    }
     this.topbarTextBase =
       this.settingsService.settings.AppTopBarText || this.topbarTextBase;
     this.topbarText = this.topbarTextBase;

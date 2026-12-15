@@ -185,6 +185,17 @@ describe('HomeAppComponent', () => {
   });
 
   /**
+   * Verifies: the list's browser tab is titled Manage Events, like the dashboard card, so it can be told from the
+   * other pages' tabs.
+   * Interacts with: Title (document.title).
+   * Data: no msel query parameter.
+   */
+  it('titles the list tab Manage Events', async () => {
+    await renderHome();
+    expect(document.title).toBe('Manage Events');
+  });
+
+  /**
    * Verifies: calling logout lets its rejected promise escape (current behavior).
    * Interacts with: ComnAuthService.logout, captureUnhandledRejections.
    * Data: logout rejects with a metadata request failure; no template calls this method.
