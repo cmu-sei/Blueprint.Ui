@@ -95,7 +95,11 @@ async function renderAssessorPage(
     startConnection: vi.fn(() => Promise.resolve()),
     join: vi.fn(() => Promise.resolve()),
     selectMsel: vi.fn(),
-  } satisfies Pick<SignalRService, 'startConnection' | 'join' | 'selectMsel'>;
+    clearPresence: vi.fn(),
+  } satisfies Pick<
+    SignalRService,
+    'startConnection' | 'join' | 'selectMsel' | 'clearPresence'
+  >;
   const { route } = activatedRouteStub(queryParams);
   const rendered = await renderComponent(AssessorPageComponent, {
     imports: [MatIconModule],
@@ -138,11 +142,13 @@ describe('AssessorPageComponent', () => {
   /**
    * Verifies: the page follows the MSEL live, as the MSEL editor does: it joins the hub and selects the MSEL, whose
    * broadcasts keep the stores current, and reads everything again after a reconnect, which may have missed some.
-   * Interacts with: SignalRService (stub) startConnection, join, selectMsel; HubReconnectService.announceReconnected.
+   * Leaving the page leaves the MSEL on the hub, so others no longer see the user there.
+   * Interacts with: SignalRService (stub) startConnection, join, selectMsel, clearPresence;
+   * HubReconnectService.announceReconnected.
    * Data: msel-1, which the user evaluates.
    */
   it('follows the MSEL live, and reads it again after a reconnect', async () => {
-    const { apis, signalR } = await renderAssessorPage({
+    const { apis, signalR, fixture } = await renderAssessorPage({
       myRoles: roles(MselRole.Evaluator),
     });
 
@@ -154,6 +160,10 @@ describe('AssessorPageComponent', () => {
 
     expect(apis.msel.getMsel).toHaveBeenCalledTimes(2);
     expect(apis.scenarioEvent.getScenarioEventsByMsel).toHaveBeenCalledTimes(2);
+
+    expect(signalR.clearPresence).not.toHaveBeenCalled();
+    fixture.destroy();
+    expect(signalR.clearPresence).toHaveBeenCalled();
   });
 
   /**

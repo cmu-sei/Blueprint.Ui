@@ -661,8 +661,12 @@ describe('FacilitatorViewComponent', () => {
    * Data: the exercise at move 1 group 0; its start record failed.
    */
   describe('a start CITE or Gallery refused', () => {
+    // the position began with the start: a start record is the position's when made since then
+    const started = new Date('2026-01-01T10:15:00Z');
+
     it('says Failed start on the move and its group 0, and retries the move', async () => {
       const { executionApi } = await renderView({
+        execution: { currentGroupStartedAt: started },
         runs: [
           ...RUNS,
           startRecord(
@@ -693,7 +697,7 @@ describe('FacilitatorViewComponent', () => {
 
     it('retries a group start in its group', async () => {
       const { executionApi } = await renderView({
-        execution: { currentGroupNumber: n(1) },
+        execution: { currentGroupNumber: n(1), currentGroupStartedAt: started },
         runs: [
           ...RUNS,
           startRecord(
@@ -720,6 +724,7 @@ describe('FacilitatorViewComponent', () => {
 
     it('says Current once a later start succeeded, and ignores another MSEL run', async () => {
       await renderView({
+        execution: { currentGroupStartedAt: started },
         runs: [
           ...RUNS,
           startRecord(
@@ -748,6 +753,7 @@ describe('FacilitatorViewComponent', () => {
     it('offers no Retry to a read-only role', async () => {
       await renderView({
         canFacilitate: false,
+        execution: { currentGroupStartedAt: started },
         runs: [
           ...RUNS,
           startRecord(
@@ -759,6 +765,32 @@ describe('FacilitatorViewComponent', () => {
       });
 
       expect(screen.getAllByText('Failed start')).toHaveLength(2);
+      expect(
+        screen.queryByRole('button', { name: /^Retry/ }),
+      ).not.toBeInTheDocument();
+    });
+
+    /**
+     * A start refused before the position began is not its start, as when the MSEL has since moved on by itself to a
+     * group that runs on its own: that group says Current, with no Retry that would retry the wrong start.
+     */
+    it('leaves a start refused before the current group began to that group', async () => {
+      await renderView({
+        execution: {
+          currentGroupNumber: n(1),
+          currentGroupStartedAt: new Date('2026-01-01T10:20:00Z'),
+        },
+        runs: [
+          ...RUNS,
+          startRecord(
+            'start-1',
+            AutomationStatus.Failed,
+            '2026-01-01T10:15:00Z',
+          ),
+        ],
+      });
+
+      expect(screen.queryByText('Failed start')).not.toBeInTheDocument();
       expect(
         screen.queryByRole('button', { name: /^Retry/ }),
       ).not.toBeInTheDocument();
@@ -800,6 +832,23 @@ describe('FacilitatorViewComponent', () => {
       });
 
       expect(executionApi.getMselExecution).toHaveBeenCalledWith('msel-1');
+      expect(screen.getByText('0 failed')).toBeInTheDocument();
+      expect(screen.queryByText('1 failed')).not.toBeInTheDocument();
+    });
+
+    /**
+     * Verifies: opened on a MSEL that is not deployed, the view counts none of the runs of the execution the store kept
+     * from when it was, even while its own read is unanswered.
+     * Interacts with: the execution store as the editor left it, a read that never answers.
+     * Data: the store holds the deployed execution (MSEL run dep-1, whose t-1 run failed); the MSEL is Approved.
+     */
+    it('counts no runs of a kept execution while its read is unanswered', async () => {
+      await renderView({
+        msel: REMOVED,
+        stale: EXECUTION,
+        firstExecution: new Subject<MselExecution>(),
+      });
+
       expect(screen.getByText('0 failed')).toBeInTheDocument();
       expect(screen.queryByText('1 failed')).not.toBeInTheDocument();
     });
@@ -1076,6 +1125,29 @@ describe('FacilitatorViewComponent', () => {
      * Interacts with: tasksResumeWouldSkip, MatDialog.open (stub closing with nothing, as Cancel does), setMselAutomationPaused (stub).
      * Data: paused; t-1 due at 10:15 with no run; a 300 s limit.
      */
+    /**
+     * Verifies: the warning goes by the MSEL's start time, which its broadcasts keep current, not the execution's, which
+     * a change of the start time alone does not read again.
+     * Interacts with: tasksResumeWouldSkip, MatDialog.open (stub).
+     * Data: paused; the execution read when the MSEL started an hour from now; the MSEL since moved to start at 10:00.
+     */
+    it('warns by the MSEL start time it has now', async () => {
+      const { open } = await renderView({
+        execution: { ...PAUSED, startTime: new Date('2999-01-01T10:00:00Z') },
+        runs: [],
+      });
+      open.mockReturnValue({ afterClosed: () => of(undefined) });
+
+      await userEvent
+        .setup()
+        .click(screen.getByRole('button', { name: 'Resume Automation' }));
+
+      expect(open).toHaveBeenCalledWith(
+        AutomationResumeDialogComponent,
+        expect.anything(),
+      );
+    });
+
     it('warns of the tasks it would skip, and Cancel keeps it paused', async () => {
       const { executionApi, open } = await renderView({
         execution: PAUSED,

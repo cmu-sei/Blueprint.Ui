@@ -373,17 +373,24 @@ export function clockTime(at: Date | string): string {
 }
 
 /**
- * The record of the latest Start Move or Start Group of the MSEL run, mselRunId: the run a start writes, which has no
- * task. Every start moves the MSEL to the move and group it started, so this is the start of the current one; it
- * failed when an integration refused the change.
+ * The record of the start of the current move and group: the latest Start Move or Start Group of the MSEL run,
+ * mselRunId (the run a start writes, which has no task), when it was made since the position began at
+ * positionStartedAt. A retry keeps that time, so its record counts; a start from before it, as when the MSEL has moved
+ * on by itself since, is not this position's. It failed when an integration refused the change. The API decides a
+ * retry the same way.
  */
 export function latestStart(
   runs: AutomationRun[],
   mselRunId: string | null | undefined,
+  positionStartedAt: Date | string | null | undefined,
 ): AutomationRun | undefined {
-  const created = (r: AutomationRun) =>
-    r.dateCreated ? new Date(r.dateCreated).valueOf() : 0;
-  return runs
+  const started = (r: AutomationRun) => {
+    const at = r.startedAt ?? r.dateCreated;
+    return at ? new Date(at).valueOf() : 0;
+  };
+  if (!positionStartedAt) return undefined;
+  const since = new Date(positionStartedAt).valueOf();
+  const latest = runs
     .filter(
       (r) =>
         !!mselRunId &&
@@ -392,9 +399,10 @@ export function latestStart(
         r.source === AutomationRunSource.GroupStart,
     )
     .reduce<AutomationRun | undefined>(
-      (latest, r) => (!latest || created(r) > created(latest) ? r : latest),
+      (newest, r) => (!newest || started(r) > started(newest) ? r : newest),
       undefined,
     );
+  return latest && started(latest) >= since ? latest : undefined;
 }
 
 /** How a move or group that runs on its own stands: when its first task started, and whether all have ended. */

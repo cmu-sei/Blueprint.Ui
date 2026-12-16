@@ -480,9 +480,32 @@ describe('latestStart', () => {
       }),
     ];
 
-    expect(latestStart(runs, 'dep-2')?.id).toBe('newest');
-    expect(latestStart([...runs].reverse(), 'dep-2')?.id).toBe('newest');
-    expect(latestStart(runs, undefined)).toBeUndefined();
+    const position = '2026-01-01T10:05:00Z';
+    expect(latestStart(runs, 'dep-2', position)?.id).toBe('newest');
+    expect(latestStart([...runs].reverse(), 'dep-2', position)?.id).toBe(
+      'newest',
+    );
+    expect(latestStart(runs, undefined, position)).toBeUndefined();
+  });
+
+  /**
+   * Verifies: a start made before the current position began is not its start, as when the MSEL has moved on by itself
+   * since a start CITE refused; a retry, made after the position's time, which it keeps, is.
+   * Data: a failed Start Move at 10:00; the position started at 10:00, then at 10:10.
+   */
+  it('is only a start made since the current position began', () => {
+    const runs = [
+      start('refused', '2026-01-01T10:00:00Z', {
+        status: AutomationStatus.Failed,
+        startedAt: new Date('2026-01-01T10:00:00.0004Z'),
+      }),
+    ];
+
+    expect(latestStart(runs, 'dep-2', '2026-01-01T10:00:00Z')?.id).toBe(
+      'refused',
+    );
+    expect(latestStart(runs, 'dep-2', '2026-01-01T10:10:00Z')).toBeUndefined();
+    expect(latestStart(runs, 'dep-2', null)).toBeUndefined();
   });
 });
 

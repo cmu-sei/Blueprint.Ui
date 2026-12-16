@@ -107,7 +107,11 @@ async function renderFacilitatorPage(
     startConnection: vi.fn(() => Promise.resolve()),
     join: vi.fn(() => Promise.resolve()),
     selectMsel: vi.fn(),
-  } satisfies Pick<SignalRService, 'startConnection' | 'join' | 'selectMsel'>;
+    clearPresence: vi.fn(),
+  } satisfies Pick<
+    SignalRService,
+    'startConnection' | 'join' | 'selectMsel' | 'clearPresence'
+  >;
   const { route } = activatedRouteStub(queryParams);
   const rendered = await renderComponent(FacilitatorPageComponent, {
     imports: [MatIconModule],
@@ -150,12 +154,13 @@ function view(
 
 describe('FacilitatorPageComponent', () => {
   /**
-   * Verifies: the page loads the MSEL with its tasks, exercise runs and position, and selects it on the hub so its runs arrive live.
+   * Verifies: the page loads the MSEL with its tasks, exercise runs and position, and selects it on the hub so its runs
+   * arrive live; leaving the page leaves the MSEL on the hub.
    * Interacts with: the MSEL, automation and execution endpoints (stubs), SignalRService (stub).
    * Data: msel=msel-1; the Facilitator role.
    */
   it('loads the exercise and follows it live', async () => {
-    const { apis, automationApi, executionApi, signalR } =
+    const { apis, automationApi, executionApi, signalR, fixture } =
       await renderFacilitatorPage({
         myRoles: roles(MselRole.Facilitator),
       });
@@ -171,6 +176,10 @@ describe('FacilitatorPageComponent', () => {
     expect(executionApi.getMselExecution).toHaveBeenCalledWith('msel-1');
     expect(signalR.join).toHaveBeenCalled();
     expect(signalR.selectMsel).toHaveBeenCalledWith('msel-1');
+
+    expect(signalR.clearPresence).not.toHaveBeenCalled();
+    fixture.destroy();
+    expect(signalR.clearPresence).toHaveBeenCalled();
   });
 
   /**

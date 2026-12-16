@@ -429,11 +429,18 @@ export class FacilitatorViewComponent implements ScenarioEventView {
   }
 
   private rebuildRuns() {
-    this.deploymentRuns = new DeploymentRuns(
+    // a MSEL that is not deployed has no runs that count, whatever execution was read before, as one kept from when
+    // it was deployed
+    const mselRunId =
+      this.msel.status === MselItemStatus.Deployed
+        ? this.execution?.mselRunId
+        : undefined;
+    this.deploymentRuns = new DeploymentRuns(this.exerciseRuns, mselRunId);
+    this.lastStart = latestStart(
       this.exerciseRuns,
-      this.execution?.mselRunId,
+      mselRunId,
+      this.execution?.currentGroupStartedAt,
     );
-    this.lastStart = latestStart(this.exerciseRuns, this.execution?.mselRunId);
     this.rescore();
   }
 
@@ -808,7 +815,8 @@ export class FacilitatorViewComponent implements ScenarioEventView {
     const missed = tasksResumeWouldSkip(
       [...this.tasksByEvent.values()].flat(),
       new Map(this.mselScenarioEvents.map((e) => [e.id, e.deltaSeconds ?? 0])),
-      this.execution?.startTime ?? this.msel.startTime,
+      // the MSEL's own, which its broadcasts keep current, as the API schedules by it
+      this.msel.startTime ?? this.execution?.startTime,
       this.deploymentRuns,
       this.execution?.missedScheduleGraceSeconds ?? 0,
       new Date(),

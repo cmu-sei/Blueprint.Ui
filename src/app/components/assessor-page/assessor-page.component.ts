@@ -107,6 +107,8 @@ export class AssessorPageComponent implements OnDestroy, OnInit {
         } else if (!mselId) {
           // Back to the list of events to assess.
           this.selectedMselId = '';
+          // nor is the MSEL selected on the hub any longer, so others don't see this user there
+          this.signalRService.clearPresence();
           this.updateRolePermissions();
         }
       });
@@ -264,5 +266,8 @@ export class AssessorPageComponent implements OnDestroy, OnInit {
   ngOnDestroy() {
     this.unsubscribe$.next(null);
     this.unsubscribe$.complete();
+    // leaving the page leaves the MSEL on the hub, and a connection still starting selects nothing
+    this.selectedMselId = '';
+    this.signalRService.clearPresence();
   }
 }
