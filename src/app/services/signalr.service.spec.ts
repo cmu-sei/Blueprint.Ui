@@ -1014,6 +1014,31 @@ describe('SignalRService', () => {
     });
 
     /**
+     * Verifies: a selection waiting for the connection gives up once the page clears it, so a page that closed while
+     * the hub reconnected does not select its MSEL again; a newer selection replaces an older one waiting.
+     * Interacts with: SignalRService.selectMsel and clearPresence, FakeHubConnection.state, Vitest fake timers.
+     * Data: a connection left Connecting; msel-1 is selected and cleared, msel-2 and then msel-3 selected, and the connection then comes up.
+     */
+    it('drops a selection waiting for the connection once it is cleared or replaced', async () => {
+      const { service, hub } = await connect();
+      vi.useFakeTimers();
+      hub.state = signalR.HubConnectionState.Connecting;
+      hub.invoke.mockClear();
+
+      service.selectMsel('msel-1');
+      vi.advanceTimersByTime(500);
+      service.clearPresence();
+      service.selectMsel('msel-2');
+      service.selectMsel('msel-3');
+      hub.state = signalR.HubConnectionState.Connected;
+      vi.advanceTimersByTime(1000);
+
+      expect(hub.invoke).not.toHaveBeenCalledWith('selectMsel', ['msel-1']);
+      expect(hub.invoke).not.toHaveBeenCalledWith('selectMsel', ['msel-2']);
+      expect(hub.invoke).toHaveBeenCalledWith('selectMsel', ['msel-3']);
+    });
+
+    /**
      * Verifies: a Tasks page that leaves before the hub connects does not end up in its group: the join waiting for the connection gives up.
      * Interacts with: SignalRService.joinParticipantTasks and leaveParticipantTasks, FakeHubConnection.state, Vitest fake timers.
      * Data: a connection left Connecting; msel-1's page joins, leaves, and the connection then comes up.

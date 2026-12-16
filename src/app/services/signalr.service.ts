@@ -186,7 +186,9 @@ export class SignalRService implements OnDestroy {
       );
       this.isJoined = true;
       if (this.mselId) {
-        setTimeout(() => this.selectMsel(this.mselId), 100);
+        const mselId = this.mselId;
+        const selection = this.selection;
+        setTimeout(() => this.selectWhenConnected(mselId, selection), 100);
       }
       return joined;
     }
@@ -198,6 +200,7 @@ export class SignalRService implements OnDestroy {
       this.hubConnection.invoke('Leave' + this.applicationArea);
     }
     this.isJoined = false;
+    this.selection++;
     this.mselId = '';
     this.presenceStore.clear();
   }
@@ -257,9 +260,17 @@ export class SignalRService implements OnDestroy {
     }
   }
 
+  // counts selections: one waiting for the connection gives up once another selection, or clearing it, replaced it
+  private selection = 0;
+
   public selectMsel(mselId: string) {
+    this.selectWhenConnected(mselId, ++this.selection);
+  }
+
+  private selectWhenConnected(mselId: string, selection: number) {
+    if (selection !== this.selection) return;
     if (this.hubConnection?.state !== signalR.HubConnectionState.Connected) {
-      setTimeout(() => this.selectMsel(mselId), 500);
+      setTimeout(() => this.selectWhenConnected(mselId, selection), 500);
     } else if (this.isJoined) {
       if (this.applicationArea !== ApplicationArea.admin) {
         // Selecting the MSEL that is already open keeps the list, and its colours, as they are.
@@ -289,6 +300,7 @@ export class SignalRService implements OnDestroy {
         // Ignore errors during rapid navigation
       });
     }
+    this.selection++;
     this.mselId = '';
     this.presenceStore.clear();
   }
