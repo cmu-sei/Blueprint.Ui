@@ -185,8 +185,9 @@ export class SignalRService implements OnDestroy {
         'Join' + this.applicationArea,
       );
       this.isJoined = true;
-      if (this.mselId) {
-        const mselId = this.mselId;
+      // the MSEL asked for last, which a selection still waiting for the connection hasn't made the open one yet
+      if (this.requestedMselId) {
+        const mselId = this.requestedMselId;
         const selection = this.selection;
         setTimeout(() => this.selectWhenConnected(mselId, selection), 100);
       }
@@ -201,6 +202,7 @@ export class SignalRService implements OnDestroy {
     }
     this.isJoined = false;
     this.selection++;
+    this.requestedMselId = '';
     this.mselId = '';
     this.presenceStore.clear();
   }
@@ -262,8 +264,10 @@ export class SignalRService implements OnDestroy {
 
   // counts selections: one waiting for the connection gives up once another selection, or clearing it, replaced it
   private selection = 0;
+  private requestedMselId = '';
 
   public selectMsel(mselId: string) {
+    this.requestedMselId = mselId;
     this.selectWhenConnected(mselId, ++this.selection);
   }
 
@@ -301,6 +305,7 @@ export class SignalRService implements OnDestroy {
       });
     }
     this.selection++;
+    this.requestedMselId = '';
     this.mselId = '';
     this.presenceStore.clear();
   }

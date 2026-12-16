@@ -1015,11 +1015,11 @@ describe('SignalRService', () => {
 
     /**
      * Verifies: a selection waiting for the connection gives up once the page clears it, so a page that closed while
-     * the hub reconnected does not select its MSEL again; a newer selection replaces an older one waiting.
+     * the hub reconnected does not select its MSEL again.
      * Interacts with: SignalRService.selectMsel and clearPresence, FakeHubConnection.state, Vitest fake timers.
-     * Data: a connection left Connecting; msel-1 is selected and cleared, msel-2 and then msel-3 selected, and the connection then comes up.
+     * Data: a connection left Connecting; msel-1 is selected and cleared, and the connection then comes up.
      */
-    it('drops a selection waiting for the connection once it is cleared or replaced', async () => {
+    it('drops a selection waiting for the connection once it is cleared', async () => {
       const { service, hub } = await connect();
       vi.useFakeTimers();
       hub.state = signalR.HubConnectionState.Connecting;
@@ -1028,14 +1028,59 @@ describe('SignalRService', () => {
       service.selectMsel('msel-1');
       vi.advanceTimersByTime(500);
       service.clearPresence();
+      hub.state = signalR.HubConnectionState.Connected;
+      vi.advanceTimersByTime(1000);
+
+      expect(hub.invoke).not.toHaveBeenCalledWith(
+        'selectMsel',
+        expect.anything(),
+      );
+    });
+
+    /**
+     * Verifies: a newer selection replaces one waiting for the connection.
+     * Interacts with: SignalRService.selectMsel, FakeHubConnection.state, Vitest fake timers.
+     * Data: a connection left Connecting; msel-1 and then msel-2 are selected, and the connection then comes up.
+     */
+    it('drops a selection waiting for the connection once another replaces it', async () => {
+      const { service, hub } = await connect();
+      vi.useFakeTimers();
+      hub.state = signalR.HubConnectionState.Connecting;
+      hub.invoke.mockClear();
+
+      service.selectMsel('msel-1');
       service.selectMsel('msel-2');
-      service.selectMsel('msel-3');
       hub.state = signalR.HubConnectionState.Connected;
       vi.advanceTimersByTime(1000);
 
       expect(hub.invoke).not.toHaveBeenCalledWith('selectMsel', ['msel-1']);
-      expect(hub.invoke).not.toHaveBeenCalledWith('selectMsel', ['msel-2']);
-      expect(hub.invoke).toHaveBeenCalledWith('selectMsel', ['msel-3']);
+      expect(hub.invoke).toHaveBeenCalledWith('selectMsel', ['msel-2']);
+    });
+
+    /**
+     * Verifies: the re-selection after a rejoin selects the MSEL asked for last, not the one open before the connection
+     * dropped, even when the newer selection waiting for the connection runs first.
+     * Interacts with: SignalRService.selectMsel and join, FakeHubConnection.reconnect(), Vitest fake timers.
+     * Data: msel-1 open; the connection drops, msel-2 is selected, and the connection comes back just before msel-2's retry.
+     */
+    it('re-selects the MSEL asked for last after a rejoin', async () => {
+      const { service, hub } = await connect();
+      service.selectMsel('msel-1');
+      await flush();
+      vi.useFakeTimers();
+      hub.state = signalR.HubConnectionState.Connecting;
+      service.selectMsel('msel-2');
+      vi.advanceTimersByTime(450);
+      hub.invoke.mockClear();
+
+      hub.reconnect();
+      vi.advanceTimersByTime(200);
+
+      const selected = hub.invoke.mock.calls.filter(
+        ([method]) => method === 'selectMsel',
+      );
+      expect(selected).not.toContainEqual(['selectMsel', ['msel-1']]);
+      expect(selected.at(-1)).toEqual(['selectMsel', ['msel-2']]);
     });
 
     /**
