@@ -91,6 +91,7 @@ async function renderTest(
         automationTaskId: form?.taskId ?? null,
         status: AutomationStatus.Pending,
         results: [],
+        dateCreated: '2026-01-01T11:00:00.1234567Z' as unknown as Date,
       }),
     ),
     // a task's earlier tests are read by its id; the poll that follows a test asks for every test run since it
@@ -207,7 +208,7 @@ describe('AutomationTestDialogComponent', () => {
           'msel-1',
           AutomationRunKind.Test,
           undefined,
-          undefined,
+          '2026-01-01T11:00:00.123Z',
         ),
       { timeout: 4000 },
     );
@@ -416,7 +417,7 @@ describe('AutomationTestDialogComponent', () => {
           'msel-1',
           AutomationRunKind.Test,
           undefined,
-          undefined,
+          '2026-01-01T11:00:00.123Z',
         ),
       { timeout: 4000 },
     );

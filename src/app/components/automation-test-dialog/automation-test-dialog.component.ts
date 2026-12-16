@@ -283,7 +283,10 @@ export class AutomationTestDialogComponent {
    * MSEL's test runs made since, which brings each run's results, until the whole chain has ended.
    */
   private watch(run: AutomationRun) {
-    const since = run.dateCreated ? new Date(run.dateCreated) : undefined;
+    // as an ISO string: the generated client sends a Date as JSON, in quotes, which the API refuses
+    const since = run.dateCreated
+      ? (new Date(run.dateCreated).toISOString() as unknown as Date)
+      : undefined;
     interval(2000)
       .pipe(
         switchMap(() =>
