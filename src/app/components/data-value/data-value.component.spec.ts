@@ -14,6 +14,8 @@ import { MatSelectModule } from '@angular/material/select';
 import { MatSelectHarness } from '@angular/material/select/testing';
 import { TestbedHarnessEnvironment } from '@angular/cdk/testing/testbed';
 import { MatTooltipModule } from '@angular/material/tooltip';
+import { AngularEditorModule } from '@kolkov/angular-editor';
+import { FormsModule } from '@angular/forms';
 import {
   NgxMatDatepickerActions,
   NgxMatDatepickerApply,
@@ -55,6 +57,11 @@ const ASSIGNED: DataField = {
   name: 'Assigned To',
   dataType: DataFieldType.Team,
 };
+const BODY: DataField = {
+  id: 'df-body',
+  name: 'Description',
+  dataType: DataFieldType.Html,
+};
 const WHEN: DataField = {
   id: 'df-when',
   name: 'When',
@@ -74,6 +81,7 @@ interface Flags {
   canApprove?: boolean;
   isOwner?: boolean;
   showValueOnly?: boolean;
+  canAiWrite?: boolean;
 }
 
 async function renderDataValue(
@@ -87,9 +95,12 @@ async function renderDataValue(
     canApprove = false,
     isOwner = false,
     showValueOnly = false,
+    canAiWrite = false,
   } = flags;
   const rendered = await renderComponent(DataValueComponent, {
     imports: [
+      AngularEditorModule,
+      FormsModule,
       MatCheckboxModule,
       MatDatepickerModule,
       MatFormFieldModule,
@@ -111,6 +122,7 @@ async function renderDataValue(
       canApprove,
       isOwner,
       showValueOnly,
+      canAiWrite,
       unitOptions: [
         { id: 'unit-blue', shortName: 'BLUE' },
         { id: 'unit-red', shortName: 'RED' },
@@ -555,6 +567,69 @@ describe('DataValueComponent', () => {
       expect(swatch?.style.backgroundColor ?? null).toBe(color);
     },
   );
+  /**
+   * Verifies: Write with AI is offered on an Html field only when the dialog allows it and the value is editable, and it emits aiWrite.
+   * Interacts with: canAiWrite and canEdit inputs, aiWrite output.
+   * Data: Description (Html); canAiWrite with canEdit, then canAiWrite without canEdit, then canEdit without canAiWrite.
+   */
+  it.each([
+    { flags: { canEdit: true, canAiWrite: true }, offered: true },
+    { flags: { canEdit: false, canAiWrite: true }, offered: false },
+    { flags: { canEdit: true, canAiWrite: false }, offered: false },
+  ])('offers Write with AI $offered for $flags', async ({ flags, offered }) => {
+    const { fixture } = await renderDataValue(
+      BODY,
+      '<p>Crews restore the grid.</p>',
+      flags,
+    );
+    const requests: void[] = [];
+    fixture.componentInstance.aiWrite.subscribe(() => requests.push(undefined));
+
+    const button = screen.queryByRole('button', {
+      name: 'Write Description with AI',
+    });
+    if (!offered) {
+      expect(button).not.toBeInTheDocument();
+      return;
+    }
+    await userEvent.setup().click(button);
+    expect(requests).toHaveLength(1);
+  });
+
+  /**
+   * Verifies: Write with AI is offered on a plain text field too, and emits aiWrite.
+   * Interacts with: canAiWrite and canEdit inputs, aiWrite output.
+   * Data: Subject (String) "Phishing wave".
+   */
+  it('offers Write with AI on a String field but not on a Url field', async () => {
+    const { fixture } = await renderDataValue(SUBJECT, 'Phishing wave', {
+      canEdit: true,
+      canAiWrite: true,
+    });
+    const requests: void[] = [];
+    fixture.componentInstance.aiWrite.subscribe(() => requests.push(undefined));
+
+    await userEvent
+      .setup()
+      .click(screen.getByRole('button', { name: 'Write Subject with AI' }));
+    expect(requests).toHaveLength(1);
+  });
+
+  it('offers no Write with AI on a Url field', async () => {
+    const link: DataField = {
+      id: 'df-link',
+      name: 'Link',
+      dataType: DataFieldType.Url,
+    };
+    await renderDataValue(link, 'https://example.com/advisory', {
+      canEdit: true,
+      canAiWrite: true,
+    });
+
+    expect(
+      screen.queryByRole('button', { name: 'Write Link with AI' }),
+    ).not.toBeInTheDocument();
+  });
 });
 
 // The MSEL's pool offers T1059 and T1566 from an ATT&CK release and D3-CH from a D3FEND one; T9999 was dropped

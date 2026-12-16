@@ -201,7 +201,9 @@ describe('JoinComponent', () => {
     const cards = Array.from(
       fixture.nativeElement.querySelectorAll('.event-card'),
     ) as HTMLElement[];
-    expect(imageApi.getMselImage.mock.calls).toEqual([['msel-1']]);
+    expect(imageApi.getMselImage.mock.calls).toEqual([
+      ['msel-1', '2026-10-23T12:00:00.000Z'],
+    ]);
     expect(
       (cards[0].querySelector('.card-photo') as HTMLElement).style
         .backgroundImage,

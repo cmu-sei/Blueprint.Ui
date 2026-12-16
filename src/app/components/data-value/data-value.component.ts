@@ -119,7 +119,9 @@ export class DataValueComponent implements OnChanges, OnDestroy {
   readonly gallerySourceTypeOptions = input<any[]>([]);
   readonly galleryItemStatusOptions = input<string[]>([]);
   readonly userOptions = input<any[]>([]);
+  readonly canAiWrite = input(false); // offers Write with AI on text fields
   readonly valueChange = output<any>();
+  readonly aiWrite = output<void>();
   editorConfig = EDITOR_CONFIG;
   viewConfig = VIEW_CONFIG;
   dataType: typeof DataFieldType = DataFieldType;

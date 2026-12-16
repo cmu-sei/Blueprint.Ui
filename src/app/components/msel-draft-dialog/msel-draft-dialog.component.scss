@@ -1,0 +1,235 @@
+// Copyright 2026 Carnegie Mellon University. All Rights Reserved.
+// Released under a MIT (SEI)-style license. See LICENSE.md in the
+// project root for license information.
+
+.full-width {
+  width: 100%;
+}
+
+.hint {
+  margin: 0 0 1rem 0;
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.drafting {
+  display: flex;
+  align-items: flex-start;
+  gap: 1rem;
+  padding: 1rem 0;
+  // held at the bottom of the dialog while the design is written, so it shows however far the form is scrolled
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  background: var(
+    --mat-dialog-container-color,
+    var(--mat-sys-surface-container-high)
+  );
+  border-top: 1px solid var(--mat-sys-outline-variant);
+
+  p {
+    margin: 0 0 0.25rem 0;
+  }
+}
+
+.elapsed {
+  margin-left: 0.5rem;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.75;
+}
+
+.error-message,
+.message-list li {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+
+.error-message {
+  color: var(--mat-sys-error);
+  margin-top: 0.75rem;
+}
+
+// a long message must not squeeze the icon narrower than its glyph
+.error-message mat-icon,
+.message-list li mat-icon {
+  flex-shrink: 0;
+}
+
+.section-title {
+  font-size: 1rem;
+  font-weight: 600;
+  margin: 1rem 0 0.5rem 0;
+}
+
+.message-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+
+  li {
+    margin-bottom: 0.25rem;
+  }
+}
+
+.design {
+  margin: 0 0 1rem 0;
+
+  summary {
+    cursor: pointer;
+    margin-bottom: 0.5rem;
+  }
+}
+
+.design-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  column-gap: 1rem;
+}
+
+// the review: one tab per part of the design, each tall enough to read without the dialog jumping
+.review-tabs {
+  min-height: 420px;
+}
+
+.tab-hint,
+.tab-body {
+  margin-top: 1rem;
+}
+
+.question {
+  margin-bottom: 0.5rem;
+
+  .question-text {
+    margin: 0 0 0.25rem 0;
+  }
+
+  .hint {
+    margin-bottom: 0.5rem;
+  }
+}
+
+.inline-button {
+  height: auto;
+  min-width: 0;
+  padding: 0 0.25rem;
+  line-height: inherit;
+}
+
+.design-table {
+  width: 100%;
+  border-collapse: collapse;
+
+  th {
+    text-align: left;
+    font-weight: 600;
+    padding: 0.5rem 0.5rem 0.25rem;
+    border-bottom: 1px solid var(--mat-sys-outline-variant);
+  }
+
+  td {
+    vertical-align: top;
+    padding: 0.375rem 0.5rem;
+    border-bottom: 1px solid var(--mat-sys-outline-variant);
+  }
+
+  .narrow {
+    width: 1%;
+    white-space: nowrap;
+  }
+
+  .short {
+    width: 9rem;
+  }
+
+  .time {
+    width: 10rem;
+    white-space: nowrap;
+  }
+
+  .kind {
+    opacity: 0.75;
+  }
+}
+
+// a field edited in place, plain until it has focus, so the table reads as a table
+.cell-input {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 0.25rem 0.375rem;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  resize: vertical;
+
+  &:hover {
+    border-color: var(--mat-sys-outline-variant);
+  }
+
+  &:focus {
+    outline: none;
+    border-color: var(--mat-sys-primary);
+    background: var(--mat-sys-surface-container-lowest);
+  }
+}
+
+.actions-hint {
+  flex: 1;
+  margin-right: 1rem;
+  font-size: 0.875rem;
+  // the actions bar sets no text color, so the theme's is named here for dark mode too
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.duties,
+.competencies {
+  display: block;
+  margin-top: 0.375rem;
+  font-size: 0.8125rem;
+  color: var(--mat-sys-on-surface-variant);
+}
+
+// the small label over a fact, the duties or the competencies, so a value such as "regional wastewater" says what it is
+.fact-label {
+  display: block;
+  font-size: 0.6875rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.fact {
+  display: block;
+}
+
+.add-input {
+  margin-top: 0.25rem;
+  max-width: 24rem;
+}
+
+.field-line {
+  margin: 0 0 1rem 0;
+}
+
+// an organization's sector, size, industry and country, in one row under its description
+.facts {
+  display: grid;
+  grid-template-columns: 2fr 1fr 2fr 1.5fr;
+  gap: 0.25rem;
+  margin-top: 0.25rem;
+
+  select.cell-input {
+    appearance: auto;
+  }
+}
+
+// adds a row under a review table; what is added is written for like the rest
+.add-row {
+  margin-top: 0.5rem;
+  margin-right: 0.5rem;
+}
+
+.cell-input.minutes {
+  width: 5rem;
+}

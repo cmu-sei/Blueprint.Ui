@@ -2,7 +2,6 @@
 // Released under a MIT (SEI)-style license. See LICENSE.md in the
 // project root for license information.
 import { Component, OnDestroy, OnInit, inject, output } from '@angular/core';
-import { MatDialog } from '@angular/material/dialog';
 import { MatTabLabel } from '@angular/material/tabs';
 import {
   AutomationTaskDraft,
@@ -40,7 +39,12 @@ import {
   DataValuePlus,
   IntegrationTarget,
 } from 'src/app/data/scenario-event/scenario-event-data.service';
-import { MAT_DIALOG_DATA } from '@angular/material/dialog';
+import { MatDialog, MAT_DIALOG_DATA } from '@angular/material/dialog';
+import { take } from 'rxjs/operators';
+import {
+  DataValueDraftDialogComponent,
+  DataValueDraftDialogData,
+} from 'src/app/components/data-value-draft-dialog/data-value-draft-dialog.component';
 import { EDITOR_CONFIG, VIEW_CONFIG } from 'src/app/utilities/editor-config';
 import { hasInvalidDataValue } from 'src/app/utilities/ip-address';
 import {
@@ -54,6 +58,7 @@ import { MatOption } from '@angular/material/autocomplete';
 import { MatTabGroup, MatTab } from '@angular/material/tabs';
 import { DurationEditComponent } from '../shared/duration-edit/duration-edit.component';
 import { DataValueComponent } from '../data-value/data-value.component';
+import { PermissionDataService } from 'src/app/data/permission/permission-data.service';
 import { MselTechniqueDataService } from 'src/app/data/msel-technique/msel-technique-data.service';
 import { MselCountermeasureDataService } from 'src/app/data/msel-technique/msel-countermeasure-data.service';
 
@@ -121,6 +126,12 @@ export interface ScenarioEventEditDialogData {
   ],
 })
 export class ScenarioEventEditDialogComponent implements OnDestroy, OnInit {
+  private permissionDataService = inject(PermissionDataService);
+
+  // AI is a permission of its own, on top of editing
+  canUseAi(): boolean {
+    return this.permissionDataService.canUseAi();
+  }
   data = inject<ScenarioEventEditDialogData>(MAT_DIALOG_DATA);
   private dialog = inject(MatDialog);
   private actionData = inject(AutomationActionDataService);
@@ -285,6 +296,85 @@ export class ScenarioEventEditDialogComponent implements OnDestroy, OnInit {
     this.getDataValue(dataFieldName).value = newValues.join(', ');
   }
 
+  // the prose fields: HTML columns and Gallery's summary. A title, a sender or a source name is quicker to type than
+  // to ask for and review, so the short fields have no writer
+  canAiWrite(dataField: DataField): boolean {
+    return (
+      this.canUseAi() &&
+      !dataField.isChosenFromList &&
+      (dataField.dataType === DataFieldType.Html ||
+        (dataField.dataType === DataFieldType.String &&
+          dataField.galleryArticleParameter === 'Summary'))
+    );
+  }
+
+  // the dialog's data, typed, for the AI writer and the technique fields
+  private get aiData(): {
+    scenarioEvent: ScenarioEvent;
+    isNew?: boolean;
+    dataFields?: DataField[];
+    gallerySourceTypes?: string[];
+  } {
+    return this.data;
+  }
+
+  writeWithAi(dataField: DataField) {
+    const data = this.aiData;
+    const values: Record<string, string> = {};
+    data.scenarioEvent.dataValues.forEach((dv) => {
+      if (dv.value) {
+        values[dv.dataFieldId] = dv.value;
+      }
+    });
+    this.dialog
+      .open<DataValueDraftDialogComponent, DataValueDraftDialogData, string>(
+        DataValueDraftDialogComponent,
+        {
+          // a Gallery article is 720 pixels wide, and the current and proposed one sit side by side
+          width: '95vw',
+          maxWidth: '1600px',
+          data: {
+            mselId: data.scenarioEvent.mselId,
+            scenarioEventId: data.isNew ? null : data.scenarioEvent.id,
+            deltaSeconds: data.scenarioEvent.deltaSeconds ?? 0,
+            dataField,
+            values,
+            gallerySourceTypes: data.gallerySourceTypes ?? [],
+            sourceType: this.sourceTypeOf(values),
+          },
+        },
+      )
+      .afterClosed()
+      .pipe(take(1))
+      .subscribe((value) => {
+        if (value === undefined || value === null) {
+          return;
+        }
+        const dataValue = data.scenarioEvent.dataValues.find(
+          (dv) => dv.dataFieldId === dataField.id,
+        );
+        if (dataValue) {
+          dataValue.value = value;
+        } else {
+          // never write into blankDataValue, which every missing field shares
+          data.scenarioEvent.dataValues.push({
+            dataFieldId: dataField.id,
+            value,
+          });
+        }
+      });
+  }
+
+  // the Gallery source type the inject's values give it, which decides the audio and video it may have
+  private sourceTypeOf(values: Record<string, string>): string | undefined {
+    const field = this.aiData.dataFields?.find(
+      (df) =>
+        df.galleryArticleParameter === 'SourceType' ||
+        df.dataType === DataFieldType.SourceType,
+    );
+    return field ? values[field.id] : undefined;
+  }
+
   /**
    * Reads the MSEL's technique pool and countermeasures again when the event has a technique field, so its
    * pickers offer what another planner has added since they were first loaded: no hub event announces it.
@@ -304,7 +394,7 @@ export class ScenarioEventEditDialogComponent implements OnDestroy, OnInit {
 
   /** The event's Attack Technique values, for a Defensive Technique field to suggest their countermeasures first. */
   techniqueValues(): string {
-    return (this.data as { dataFields: DataField[] }).dataFields
+    return (this.aiData.dataFields ?? [])
       .filter((df) => df.dataType === DataFieldType.AttackTechnique)
       .map((df) => this.getDataValue(df.name).value)
       .filter((v) => v)

@@ -102,6 +102,14 @@ export class AdminRolesComponent implements OnInit, OnDestroy {
       'Allows managing Player Application Templates',
     ],
     [
+      SystemPermission.UseAi,
+      'Allows using AI: drafting and building MSELs, Ask AI, writing with AI and making images and audio. AI calls cost money and send MSEL content to an outside model',
+    ],
+    [
+      SystemPermission.ViewAiCosts,
+      'Allows seeing the estimated cost of AI usage. Without it the AI usage table shows calls and tokens only',
+    ],
+    [
       SystemPermission.ViewUsers,
       'Allows viewing all Users. Enables the Users Administration panel',
     ],

@@ -5,6 +5,15 @@
 */
 
 export abstract class HtmlToText {
+  /** whether HTML has any text once its tags are dropped; it is parsed inert, so nothing in it runs or loads */
+  public static hasText(html: string): boolean {
+    if (!html) {
+      return false;
+    }
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    return (doc.body.textContent ?? '').trim().length > 0;
+  }
+
   public static extractContent(s, space) {
     var span = document.createElement('span');
     span.innerHTML = s;

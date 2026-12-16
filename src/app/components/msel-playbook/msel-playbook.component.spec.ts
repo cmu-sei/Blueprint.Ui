@@ -307,7 +307,9 @@ describe('MselPlaybookComponent', () => {
     });
 
     const cover = within(screen.getByLabelText('Cover'));
-    expect(getMselImage.mock.calls).toEqual([['msel-1']]);
+    expect(getMselImage.mock.calls).toEqual([
+      ['msel-1', '2026-10-23T12:00:00.000Z'],
+    ]);
     expect(cover.getByAltText('MSEL image')).toHaveAttribute(
       'src',
       'blob:cover',
