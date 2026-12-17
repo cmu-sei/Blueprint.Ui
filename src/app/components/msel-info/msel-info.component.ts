@@ -14,7 +14,6 @@ import {
   output,
   viewChild,
 } from '@angular/core';
-import { ActivatedRoute } from '@angular/router';
 import { Subject, Observable } from 'rxjs';
 import { takeUntil } from 'rxjs/operators';
 import { TeamQuery } from 'src/app/data/team/team.query';
@@ -25,7 +24,6 @@ import {
   DataField,
   MselCompetency,
   MselItemStatus,
-  MselPage,
   MselScoringModel,
   MselScoringModelService,
   MselService,
@@ -50,10 +48,6 @@ import {
   MselImageDialogData,
   MselImageDialogResult,
 } from '../msel-image-dialog/msel-image-dialog.component';
-import {
-  MselPageDraftDialogComponent,
-  MselPageDraftDialogData,
-} from '../msel-page-draft-dialog/msel-page-draft-dialog.component';
 import { ErrorService } from 'src/app/services/error/error.service';
 import { SystemMessageService } from 'src/app/services/system-message/system-message.service';
 import { MatMenuTrigger, MatMenu, MatMenuItem } from '@angular/material/menu';
@@ -71,8 +65,6 @@ import { PlayerApplicationDataService } from 'src/app/data/player-application/pl
 import { PlayerApplicationQuery } from 'src/app/data/player-application/player-application.query';
 import { ScoringModel } from 'src/app/generated/blueprint.api/model/scoringModel';
 import { DataFieldQuery } from 'src/app/data/data-field/data-field.query';
-import { MselPageDataService } from 'src/app/data/msel-page/msel-page-data.service';
-import { MselPageQuery } from 'src/app/data/msel-page/msel-page.query';
 import { MselUnitQuery } from 'src/app/data/msel-unit/msel-unit.query';
 import { MselCompetencyDataService } from 'src/app/data/msel-competency/msel-competency-data.service';
 import { MselCompetencyQuery } from 'src/app/data/msel-competency/msel-competency.query';
@@ -81,17 +73,12 @@ import { CompetencyFrameworkDataService } from 'src/app/data/competency-framewor
 import { MatDialog } from '@angular/material/dialog';
 import { ShowOnDirtyErrorStateMatcher } from '@angular/material/core';
 import { CompetencyOptionsDialogComponent } from '../competency-options-dialog/competency-options-dialog.component';
-import {
-  EDITOR_CONFIG_PARAGRAPH,
-  VIEW_CONFIG,
-} from 'src/app/utilities/editor-config';
 import { casterVmAppWarning } from 'src/app/utilities/caster-vm-app';
 import { ComnSettingsService } from '@cmusei/crucible-common';
 import { MoveQuery } from 'src/app/data/move/move.query';
 import { moveOrderPushProblems } from '../../utilities/move-order';
 import { ScenarioEventQuery } from 'src/app/data/scenario-event/scenario-event.query';
 import { IntegrationStatusComponent } from '../integration-status/integration-status.component';
-import { MatTabGroup, MatTab, MatTabLabel } from '@angular/material/tabs';
 import { MatIconButton, MatButton } from '@angular/material/button';
 import { MatIcon } from '@angular/material/icon';
 import {
@@ -122,18 +109,14 @@ import {
   MatExpansionPanelTitle,
 } from '@angular/material/expansion';
 import { MatTooltip } from '@angular/material/tooltip';
-import { AngularEditorModule } from '@kolkov/angular-editor';
 import { CardEditDialogComponent } from '../card-edit-dialog/card-edit-dialog.component';
 import { DatePipe, formatDate } from '@angular/common';
 import { TimezoneAbbrPipe } from '../../utilities/timezone-abbr';
 import {
   CLASSIFICATION_MAX_LENGTH,
-  MarkingBanner,
   MSEL_MARKINGS,
   TLP_LEVELS,
-  markingBanner,
 } from '../../utilities/msel-marking';
-import { MarkingBannerComponent } from '../marking-banner/marking-banner.component';
 import {
   normalizeScoringModel,
   scoringModelCounts,
@@ -146,10 +129,7 @@ import { reloadOnReconnect } from 'src/app/services/hub-reconnect.service';
   styleUrls: ['./msel-info.component.scss'],
   imports: [
     AiUsageComponent,
-    MarkingBannerComponent,
     IntegrationStatusComponent,
-    MatTabGroup,
-    MatTab,
     MatIconButton,
     MatIcon,
     MatLabel,
@@ -179,8 +159,6 @@ import { reloadOnReconnect } from 'src/app/services/hub-reconnect.service';
     MatExpansionPanelHeader,
     MatExpansionPanelTitle,
     MatTooltip,
-    AngularEditorModule,
-    MatTabLabel,
     CardEditDialogComponent,
     DatePipe,
     TimezoneAbbrPipe,
@@ -201,8 +179,6 @@ export class MselInfoComponent implements OnDestroy, OnInit {
   private mselCasterExportService = inject(MselCasterExportService);
   private playerApplicationDataService = inject(PlayerApplicationDataService);
   private playerApplicationQuery = inject(PlayerApplicationQuery);
-  private mselPageDataService = inject(MselPageDataService);
-  private mselPageQuery = inject(MselPageQuery);
   private mselUnitQuery = inject(MselUnitQuery);
   private mselCompetencyDataService = inject(MselCompetencyDataService);
   private mselCompetencyQuery = inject(MselCompetencyQuery);
@@ -218,7 +194,6 @@ export class MselInfoComponent implements OnDestroy, OnInit {
     return this.permissionDataService.canUseAi();
   }
   private changeDetectorRef = inject(ChangeDetectorRef);
-  private activatedRoute = inject(ActivatedRoute);
   private settingsService = inject(ComnSettingsService);
   private scenarioEventQuery = inject(ScenarioEventQuery);
   private moveQuery = inject(MoveQuery);
@@ -231,14 +206,6 @@ export class MselInfoComponent implements OnDestroy, OnInit {
   readonly openTab = output<string>();
   msel = new MselPlus();
 
-  /** The MSEL's marking, drawn above and below its pages. */
-  get pageBanner(): MarkingBanner | null {
-    return markingBanner(
-      this.msel?.articleMarking,
-      this.msel?.articleMarkingText,
-      this.msel?.name,
-    );
-  }
   originalMsel = new MselPlus();
   expandedScenarioEventIds: string[] = [];
   sortedScenarioEvents: ScenarioEvent[];
@@ -300,20 +267,9 @@ export class MselInfoComponent implements OnDestroy, OnInit {
   assessorUrl: string;
   facilitatorUrl: string;
   tasksUrl: string;
-  mselPages: MselPage[] = [];
-  newMselPage = {} as MselPage;
-  changedMselPage = {} as MselPage;
-  currentTabIndex = 0;
-  editingPageId = '';
-  private newlyAddedPageName = '';
-  // Map to store unsaved changes for each page
-  private unsavedPageChanges = new Map<string, MselPage>();
-  editorConfig = EDITOR_CONFIG_PARAGRAPH;
-  viewConfig = VIEW_CONFIG;
   isBusy = true;
   dataFieldList: DataField[] = [];
   scenarioEventList: ScenarioEvent[] = [];
-  basePageUrl = document.baseURI + '/mselpage/';
   savedStartTime: Date;
   savedDurationSeconds = 0;
   playerViewName = '';
@@ -365,11 +321,9 @@ export class MselInfoComponent implements OnDestroy, OnInit {
               document.baseURI + 'facilitate/?msel=' + this.msel.id;
             this.tasksUrl =
               document.baseURI + 'msel/' + this.msel.id + '/tasks';
-            this.mselPageDataService.loadByMsel(msel.id);
             this.mselCompetencyDataService.loadByMsel(msel.id);
             // the Caster warning needs to know whether any application opens the VM UI
             this.playerApplicationDataService.loadByMsel(msel.id);
-            this.newMselPage.mselId = msel.id;
             this.loadAuthoredScoringModel(msel.id);
           }
           if (!this.msel?.integrationStatus) {
@@ -451,44 +405,6 @@ export class MselInfoComponent implements OnDestroy, OnInit {
           .sort((a, b) => (a.idNumber || '').localeCompare(b.idNumber || ''));
         this.workRoleCount = this.workRoleCompetencies.length;
         this.updateFrameworkNames();
-      });
-    // subscribe to MselPages
-    this.mselPageQuery
-      .selectAll()
-      .pipe(takeUntil(this.unsubscribe$))
-      .subscribe((pages) => {
-        const previousLength = this.mselPages.length;
-        const currentPageId = this.changedMselPage?.id;
-        this.mselPages = pages;
-
-        // If a new page was added, switch to it and start editing
-        if (this.newlyAddedPageName && pages.length > previousLength) {
-          const newPage = pages.find((p) => p.name === this.newlyAddedPageName);
-          if (newPage) {
-            const newPageIndex = pages.findIndex((p) => p.id === newPage.id);
-            // Switch to the new page tab
-            setTimeout(() => {
-              this.currentTabIndex = newPageIndex + 1;
-              // Make a copy so it's editable
-              this.changedMselPage = { ...newPage };
-              this.editingPageId = newPage.id;
-            }, 100);
-            this.newlyAddedPageName = '';
-          }
-        }
-        // If we were on an existing page and not switching to a new one, keep the page updated
-        else if (
-          currentPageId &&
-          this.currentTabIndex > 0 &&
-          this.currentTabIndex <= pages.length &&
-          !this.newlyAddedPageName
-        ) {
-          // Find the updated page object
-          const updatedPage = pages.find((p) => p.id === currentPageId);
-          if (updatedPage) {
-            this.changedMselPage = { ...updatedPage };
-          }
-        }
       });
     // subscribe to scoring models
     this.citeService.getScoringModels().subscribe(
@@ -747,33 +663,6 @@ export class MselInfoComponent implements OnDestroy, OnInit {
         this.errorService.handleError(err);
       },
     });
-  }
-
-  // the page being edited, written with AI from the MSEL; what the planner uses goes into the edit, which they still save
-  writePageWithAi() {
-    const page = this.changedMselPage;
-    this.dialog
-      .open<MselPageDraftDialogComponent, MselPageDraftDialogData, string>(
-        MselPageDraftDialogComponent,
-        {
-          // the current page and the proposed one sit side by side
-          width: '95vw',
-          maxWidth: '1600px',
-          data: {
-            mselId: this.msel.id,
-            pageId: page.id,
-            name: page.name,
-            content: page.content ?? '',
-          },
-        },
-      )
-      .afterClosed()
-      .subscribe((html) => {
-        if (html) {
-          this.changedMselPage.content = html;
-          this.changeDetectorRef.markForCheck();
-        }
-      });
   }
 
   // the image at full size, since the card preview is small, and the way to ask for a new one
@@ -1055,195 +944,6 @@ export class MselInfoComponent implements OnDestroy, OnInit {
 
   private clearDismissedIntegrationError(): void {
     sessionStorage.removeItem(this.dismissedIntegrationErrorKey);
-  }
-
-  onTabIndexChange(targetIndex: number) {
-    // Don't do anything if we're already on this tab
-    if (targetIndex === this.currentTabIndex) {
-      return;
-    }
-
-    // Save current page's unsaved changes to the map if editing
-    if (this.editingPageId && this.changedMselPage && this.changedMselPage.id) {
-      this.unsavedPageChanges.set(this.editingPageId, {
-        ...this.changedMselPage,
-      });
-    }
-
-    // Check if clicking on "Add Page" tab (last tab)
-    if (targetIndex === this.mselPages.length + 1) {
-      // Don't actually switch to the Add Page tab
-      // Just create a new page and stay on current tab
-      this.addNewPage();
-      return;
-    }
-
-    // Perform the tab switch
-    this.currentTabIndex = targetIndex;
-
-    // Load the page for the new tab
-    if (targetIndex > 0 && targetIndex <= this.mselPages.length) {
-      const page = this.mselPages[targetIndex - 1];
-      // Check if we have unsaved changes for this page
-      if (this.unsavedPageChanges.has(page.id)) {
-        // Load unsaved changes and set editing mode
-        this.changedMselPage = { ...this.unsavedPageChanges.get(page.id) };
-        this.editingPageId = page.id;
-      } else {
-        // Load the original page and clear editing mode
-        this.changedMselPage = { ...page };
-        this.editingPageId = '';
-      }
-    } else {
-      this.changedMselPage = {} as MselPage;
-      this.editingPageId = '';
-    }
-  }
-
-  requestPageEdit(id: string) {
-    // If we're already editing this page, do nothing
-    if (this.editingPageId === id) {
-      return;
-    }
-
-    // Save current page's unsaved changes if we're editing something else
-    if (this.editingPageId && this.changedMselPage && this.changedMselPage.id) {
-      this.unsavedPageChanges.set(this.editingPageId, {
-        ...this.changedMselPage,
-      });
-    }
-
-    // Start editing the new page
-    this.editingPageId = id;
-
-    // Load unsaved changes if they exist, otherwise load the original page
-    if (this.unsavedPageChanges.has(id)) {
-      this.changedMselPage = { ...this.unsavedPageChanges.get(id) };
-    } else {
-      this.changedMselPage = { ...this.mselPages.find((p) => p.id === id) };
-    }
-  }
-
-  addNewPage() {
-    // Save current page's unsaved changes if we're editing
-    if (this.editingPageId && this.changedMselPage && this.changedMselPage.id) {
-      this.unsavedPageChanges.set(this.editingPageId, {
-        ...this.changedMselPage,
-      });
-    }
-
-    // Create a unique name to avoid conflicts
-    const existingNewPages = this.mselPages.filter((p) =>
-      p.name.startsWith('New Page'),
-    );
-    const pageNumber =
-      existingNewPages.length > 0 ? existingNewPages.length + 1 : '';
-    const pageName = pageNumber ? `New Page ${pageNumber}` : 'New Page';
-
-    // Create a blank page immediately
-    const newPage: MselPage = {
-      mselId: this.originalMsel.id,
-      name: pageName,
-      content: '',
-      allCanView: false,
-    } as MselPage;
-    this.newlyAddedPageName = newPage.name;
-    this.mselPageDataService.add(newPage);
-  }
-
-  saveMselPageEdits() {
-    this.changedMselPage.mselId = this.originalMsel.id;
-    const pageId = this.changedMselPage.id;
-    // Store the current tab to restore it after save
-    const currentTab = this.currentTabIndex;
-
-    // Always updating an existing page now
-    this.mselPageDataService.update(this.changedMselPage);
-
-    // Clear the unsaved changes for this page
-    if (pageId) {
-      this.unsavedPageChanges.delete(pageId);
-    }
-
-    // Clear the editing state
-    this.editingPageId = '';
-
-    // Ensure we stay on the same tab
-    setTimeout(() => {
-      this.currentTabIndex = currentTab;
-      // Reload the saved page
-      if (currentTab > 0 && currentTab <= this.mselPages.length) {
-        this.changedMselPage = { ...this.mselPages[currentTab - 1] };
-      }
-    }, 0);
-  }
-
-  cancelMselPageEdits() {
-    // Clear unsaved changes for this page if it exists
-    if (this.editingPageId) {
-      this.unsavedPageChanges.delete(this.editingPageId);
-      // Clear the editing state
-      this.editingPageId = '';
-    }
-
-    // Reset changedMselPage to a fresh copy of the current page (original data)
-    if (
-      this.currentTabIndex > 0 &&
-      this.currentTabIndex <= this.mselPages.length
-    ) {
-      this.changedMselPage = { ...this.mselPages[this.currentTabIndex - 1] };
-    } else {
-      this.changedMselPage = {} as MselPage;
-    }
-  }
-
-  deletePage(page: MselPage): void {
-    this.dialogService
-      .confirm({
-        title: 'Delete Page',
-        message: 'Are you sure that you want to delete ' + page.name + '?',
-        confirmText: 'Delete',
-        cancelText: 'Cancel',
-      })
-      .afterClosed()
-      .subscribe((result) => {
-        if (result) {
-          // Clear any unsaved changes for this page
-          this.unsavedPageChanges.delete(page.id);
-          this.mselPageDataService.delete(page.id);
-          // Switch back to Config tab after deletion
-          this.currentTabIndex = 0;
-        }
-      });
-  }
-
-  openContent(id: string) {
-    const themeParam = this.activatedRoute.snapshot.queryParamMap.get('theme');
-    const url = themeParam
-      ? `${this.basePageUrl}${id}?theme=${themeParam}`
-      : `${this.basePageUrl}${id}`;
-    window.open(url);
-  }
-
-  hasUnsavedPageChanges(): boolean {
-    if (!this.editingPageId || !this.changedMselPage) {
-      return false;
-    }
-
-    // Find the original page
-    const originalPage = this.mselPages.find(
-      (p) => p.id === this.editingPageId,
-    );
-    if (!originalPage) {
-      return false;
-    }
-
-    // Compare the changed page with the original
-    return (
-      this.changedMselPage.name !== originalPage.name ||
-      this.changedMselPage.content !== originalPage.content ||
-      this.changedMselPage.allCanView !== originalPage.allCanView
-    );
   }
 
   galleryToDo(): boolean {
@@ -1560,7 +1260,7 @@ export class MselInfoComponent implements OnDestroy, OnInit {
   }
 
   hasPendingChanges(): boolean {
-    return this.isChanged || this.hasUnsavedPageChanges();
+    return this.isChanged;
   }
 
   @HostListener('window:beforeunload', ['$event'])
@@ -1605,8 +1305,6 @@ export class MselInfoComponent implements OnDestroy, OnInit {
   }
 
   ngOnDestroy() {
-    // Clear the unsaved changes map to prevent memory leaks
-    this.unsavedPageChanges.clear();
     this.unsubscribe$.next(null);
     this.unsubscribe$.complete();
   }

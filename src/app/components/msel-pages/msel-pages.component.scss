@@ -1,0 +1,99 @@
+// Copyright 2026 Carnegie Mellon University. All Rights Reserved.
+// Released under a MIT (SEI)-style license. See LICENSE.md in the
+// project root for license information.
+
+:host {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+// a page's content is left-aligned, whatever its editor's defaults
+::ng-deep angular-editor {
+  .angular-editor-wrapper {
+    .angular-editor-textarea {
+      text-align: left !important;
+
+      p,
+      div,
+      span {
+        text-align: left !important;
+      }
+    }
+  }
+}
+
+.top-toolbar {
+  display: flex;
+  align-items: center;
+  min-height: 76px;
+  flex-shrink: 0;
+  padding: 0 4px;
+  gap: 8px;
+}
+
+.sp-icon {
+  margin-left: 4px;
+  margin-right: 4px;
+}
+
+.toolbar-title {
+  font-weight: 500;
+  margin-right: 16px;
+}
+
+.frame {
+  width: 100%;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.tab-group {
+  width: 100%;
+  height: 100%;
+}
+
+.tab {
+  width: 100%;
+  height: 480px;
+}
+
+.edit-buttons {
+  display: flex;
+  flex-flow: row;
+  align-items: flex-start;
+  width: 100%;
+}
+
+.unsaved-warning {
+  color: #f44336;
+  font-weight: 500;
+  margin-left: 10px;
+}
+
+.page-content-region {
+  height: calc(100% - 198px);
+  width: 90%;
+  margin-left: 5%;
+}
+
+.full-width {
+  width: 100%;
+}
+
+.all-can-view-div {
+  text-align: left;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.empty {
+  color: var(--mat-sys-on-surface-variant);
+  margin: 0 16px;
+}

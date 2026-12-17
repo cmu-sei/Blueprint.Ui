@@ -1,0 +1,247 @@
+<!--
+Copyright 2026 Carnegie Mellon University. All Rights Reserved.
+Released under a MIT (SEI)-style license. See LICENSE.md in the
+project root for license information.
+-->
+<div class="top-toolbar">
+  <div class="sp-icon">
+    <mat-icon
+      class="mdi-24px"
+      fontIcon="mdi-file-document-multiple-outline"
+      [style.color]="'var(--mat-sys-primary)'"
+    />
+  </div>
+  <span class="toolbar-title">MSEL Pages</span>
+  @if (canManageMsel()) {
+    <button
+      mat-icon-button
+      (click)="addNewPage()"
+      style="outline: none"
+      title="Add Page"
+      aria-label="Add Page"
+    >
+      <mat-icon class="mdi-24px self-center" fontIcon="mdi-plus-circle" />
+    </button>
+  }
+</div>
+@if (mselPages.length) {
+  <div class="frame">
+    <mat-tab-group
+      mat-align-tabs="start"
+      class="tab-group"
+      [selectedIndex]="currentTabIndex"
+      (selectedIndexChange)="onTabIndexChange($event)"
+    >
+      @for (page of mselPages; track page.id) {
+        <mat-tab label="{{ page.name }}" class="tab">
+          <!-- page content -->
+          <div class="edit-buttons">
+            @if (editingPageId !== page.id) {
+              <span>
+                @if (canManageMsel()) {
+                  <button
+                    mat-icon-button
+                    (click)="requestPageEdit(page.id)"
+                    style="outline: none"
+                    title="Edit Page"
+                  >
+                    <mat-icon
+                      class="mdi-24px self-center"
+                      fontIcon="mdi-square-edit-outline"
+                    />
+                  </button>
+                  <!-- the writer edits the page: it opens the page for editing, and what is used is saved with Save Changes -->
+                  @if (canUseAi()) {
+                    <button
+                      mat-icon-button
+                      type="button"
+                      (click)="requestPageEdit(page.id); writePageWithAi()"
+                      style="outline: none"
+                      [title]="'Write ' + page.name + ' with AI'"
+                      [attr.aria-label]="'Write ' + page.name + ' with AI'"
+                    >
+                      <mat-icon
+                        class="mdi-24px self-center"
+                        fontIcon="mdi-creation"
+                      />
+                    </button>
+                  }
+                }
+                <button
+                  mat-icon-button
+                  (click)="deletePage(page); $event.stopPropagation()"
+                  style="outline: none"
+                  title="Delete {{ page.name }}"
+                >
+                  <mat-icon
+                    class="mdi-24px self-center"
+                    fontIcon="mdi-trash-can-outline"
+                  />
+                </button>
+                <button
+                  mat-icon-button
+                  ngxClipboard
+                  [cbContent]="basePageUrl + page.id"
+                  (click)="$event.stopPropagation()"
+                  title="Copy page URL"
+                >
+                  <mat-icon class="mdi-24px" fontIcon="mdi-content-copy" />
+                </button>
+                <button
+                  mat-icon-button
+                  (click)="openContent(page.id)"
+                  title="Open page in new tab"
+                  class="far-right-button"
+                >
+                  <mat-icon
+                    class="mdi-24px self-center"
+                    fontIcon="mdi-open-in-new"
+                  />
+                </button>
+                <span
+                  [title]="
+                    page.allCanView
+                      ? 'All MSEL users can view this page'
+                      : 'Only MSEL contributors can view this page'
+                  "
+                >
+                  <button mat-icon-button disabled>
+                    <mat-icon
+                      class="mdi-24px"
+                      [fontIcon]="page.allCanView ? 'mdi-eye' : 'mdi-eye-off'"
+                      style="color: var(--mat-sys-primary)"
+                    />
+                  </button>
+                </span>
+                <span
+                  [title]="
+                    page.includeInPlaybook
+                      ? 'Included in playbook'
+                      : 'Not included in playbook'
+                  "
+                >
+                  <button mat-icon-button disabled>
+                    <mat-icon
+                      class="mdi-24px"
+                      [fontIcon]="
+                        page.includeInPlaybook
+                          ? 'mdi-file-document-check'
+                          : 'mdi-file-document-remove'
+                      "
+                      style="color: var(--mat-sys-primary)"
+                    />
+                  </button>
+                </span>
+              </span>
+            }
+            @if (editingPageId === page.id) {
+              <span>
+                <button
+                  mat-icon-button
+                  (click)="saveMselPageEdits()"
+                  style="outline: none"
+                  title="Save Changes"
+                >
+                  <mat-icon
+                    class="mdi-24px self-center"
+                    fontIcon="mdi-content-save-outline"
+                  />
+                </button>
+                @if (canUseAi()) {
+                  <button
+                    mat-icon-button
+                    type="button"
+                    (click)="writePageWithAi()"
+                    style="outline: none"
+                    [title]="
+                      'Write ' +
+                      (changedMselPage.name || 'the page') +
+                      ' with AI'
+                    "
+                    [attr.aria-label]="
+                      'Write ' +
+                      (changedMselPage.name || 'the page') +
+                      ' with AI'
+                    "
+                  >
+                    <mat-icon class="mdi-24px" fontIcon="mdi-creation" />
+                  </button>
+                }
+                <button
+                  mat-icon-button
+                  (click)="cancelMselPageEdits()"
+                  style="outline: none"
+                  title="Cancel Changes"
+                >
+                  <mat-icon
+                    class="mdi-24px self-center"
+                    fontIcon="mdi-close-circle-outline"
+                  />
+                </button>
+                @if (hasUnsavedPageChanges()) {
+                  <mat-label class="unsaved-warning"
+                    >Changes have not been saved!</mat-label
+                  >
+                }
+              </span>
+            }
+          </div>
+          @if (msel) {
+            <div class="page-content-region">
+              @if (editingPageId === page.id) {
+                <mat-form-field class="full-width">
+                  <input
+                    type="text"
+                    matInput
+                    placeholder="Page Name"
+                    [(ngModel)]="changedMselPage.name"
+                    [disabled]="editingPageId !== page.id"
+                  />
+                </mat-form-field>
+              }
+              <div class="all-can-view-div">
+                @if (editingPageId === page.id) {
+                  <mat-checkbox
+                    [(ngModel)]="changedMselPage.allCanView"
+                    title="All MSEL users can view this page"
+                    >All MSEL users can view this page</mat-checkbox
+                  >
+                  <mat-checkbox
+                    [(ngModel)]="changedMselPage.includeInPlaybook"
+                    title="Include this page when printing the playbook"
+                    >Include in playbook</mat-checkbox
+                  >
+                }
+              </div>
+              <div>
+                @if (editingPageId === page.id) {
+                  <angular-editor
+                    [placeholder]="'Content'"
+                    [(ngModel)]="changedMselPage.content"
+                    [config]="editorConfig"
+                  />
+                } @else {
+                  <!-- the MSEL's marking above and below the page, as the page's own view shows it -->
+                  <app-marking-banner [banner]="pageBanner" />
+                  <angular-editor
+                    [placeholder]="'Content'"
+                    [ngModel]="page.content"
+                    [config]="viewConfig"
+                  />
+                  <app-marking-banner [banner]="pageBanner" />
+                }
+              </div>
+            </div>
+          }
+        </mat-tab>
+      }
+    </mat-tab-group>
+  </div>
+} @else {
+  <p class="empty">
+    The MSEL has no pages.
+    @if (canManageMsel()) {
+      Add Page creates one.
+    }
+  </p>
+}

@@ -6,28 +6,6 @@ a {
   color: var(--mat-sys-on-background);
 }
 
-// Ensure angular-editor content is left-aligned by default
-::ng-deep angular-editor {
-  .angular-editor-wrapper {
-    .angular-editor-textarea {
-      text-align: left !important;
-
-      p,
-      div,
-      span {
-        text-align: left !important;
-      }
-    }
-  }
-}
-
-// Warning message style
-.unsaved-warning {
-  color: #f44336;
-  font-weight: 500;
-  margin-left: 10px;
-}
-
 :host {
   display: flex;
   flex-direction: column;
@@ -41,16 +19,6 @@ a {
   min-height: 0;
   display: flex;
   flex-direction: column;
-}
-
-.tab-group {
-  width: 100%;
-  height: 100%;
-}
-
-.tab {
-  width: 100%;
-  height: 480px;
 }
 
 .flex-row-cell {
@@ -70,12 +38,6 @@ a {
   overflow: auto;
   width: 100%;
   height: calc(100% - 42px);
-}
-
-.page-content-region {
-  height: calc(100% - 198px);
-  width: 90%;
-  margin-left: 5%;
 }
 
 .single-detail {
@@ -311,15 +273,6 @@ a {
 .guid-field {
   font-size: small;
   width: 270px;
-}
-
-.all-can-view-div {
-  text-align: left;
-  width: 100%;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin-bottom: 16px;
 }
 
 .date-time-picker {

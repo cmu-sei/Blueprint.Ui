@@ -14,6 +14,7 @@ import {
 import { ActivatedRoute, Router } from '@angular/router';
 import { CrucibleDialogService } from '@cmusei/crucible-common';
 import { MselInfoComponent } from '../msel-info/msel-info.component';
+import { MselPagesComponent } from '../msel-pages/msel-pages.component';
 import { Subject, Observable } from 'rxjs';
 import { filter, map, takeUntil } from 'rxjs/operators';
 import { Theme, ComnAuthQuery } from '@cmusei/crucible-common';
@@ -121,6 +122,7 @@ const ASSISTANT_WIDTH_KEY = 'blueprint.askAiPanelWidth';
     MatListItem,
     MatDrawerContent,
     MselInfoComponent,
+    MselPagesComponent,
     MselContributorsComponent,
     MselTeamsComponent,
     DataFieldListComponent,
@@ -221,6 +223,7 @@ export class MselComponent implements OnDestroy {
   readonly tabGroup0 = viewChild<MatTabGroup>('tabGroup0');
   readonly tabs = viewChildren<MatTab>('MatTab');
   readonly mselInfoComponent = viewChild(MselInfoComponent);
+  readonly pagesTab = viewChild(MselPagesComponent);
   readonly scoringModelTab = viewChild(MselScoringModelTabComponent);
   readonly playerTab = viewChild(MselPlayerTabComponent);
   readonly casterTab = viewChild(MselCasterTabComponent);
@@ -240,6 +243,7 @@ export class MselComponent implements OnDestroy {
     'Scoring Model',
     'Actions',
     'Duties',
+    'MSEL Pages',
     'Scenario Events',
     'Exercise View',
     'Assessor View',
@@ -261,6 +265,7 @@ export class MselComponent implements OnDestroy {
     ['Scoring Model', 'mdi-clipboard-list-outline'],
     ['Actions', 'mdi-clipboard-check-outline'],
     ['Duties', 'mdi-clipboard-account-outline'],
+    ['MSEL Pages', 'mdi-file-document-multiple-outline'],
     ['Competencies', 'mdi-certificate-outline'],
     ['Techniques', 'mdi-shield-bug-outline'],
     ['Scenario Events', 'mdi-chart-timeline'],
@@ -618,6 +623,12 @@ export class MselComponent implements OnDestroy {
       this.casterTab()?.hasPendingChanges()
     ) {
       return 'You have unsaved changes on the Caster page. Are you sure that you want to discard them?';
+    }
+    if (
+      this.selectedTab === 'MSEL Pages' &&
+      this.pagesTab()?.hasPendingChanges()
+    ) {
+      return 'You have unsaved changes on the MSEL Pages page. Are you sure that you want to discard them?';
     }
     return '';
   }
