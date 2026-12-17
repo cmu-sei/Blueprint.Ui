@@ -210,8 +210,13 @@ project root for license information.
     } @else {
       <!-- the list titles its own Player Applications panel -->
       <app-player-application-list [loggedInUserId]="loggedInUserId()" />
-      <h3 class="section-title">Player Files</h3>
-      <app-player-file-list [loggedInUserId]="loggedInUserId()" />
+      <!-- a panel like the list's Player Applications and Team Application Order -->
+      <mat-expansion-panel class="files-panel">
+        <mat-expansion-panel-header>
+          <h4>Player Files</h4>
+        </mat-expansion-panel-header>
+        <app-player-file-list [loggedInUserId]="loggedInUserId()" />
+      </mat-expansion-panel>
     }
   }
 </div>

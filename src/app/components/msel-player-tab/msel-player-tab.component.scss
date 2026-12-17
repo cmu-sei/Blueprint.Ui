@@ -144,3 +144,13 @@ app-player-file-list {
   height: auto;
   flex-shrink: 0;
 }
+
+// spaced and indented as the application list's own panels are: 20px apart, with the content area's 8px gap
+.files-panel {
+  flex: 0 0 auto;
+  margin-top: 12px;
+}
+
+.files-panel ::ng-deep .mat-expansion-panel-body {
+  padding-left: 100px;
+}

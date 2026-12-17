@@ -244,6 +244,22 @@ describe('MselPlayerTabComponent', () => {
   });
 
   /**
+   * Verifies: the MSEL's Player files are in a collapsed panel, like the application list's Player Applications and Team Application Order, which opens on a click.
+   * Interacts with: the Player Files mat-expansion-panel header.
+   * Data: MSEL role Owner; a MSEL with no template.
+   */
+  it('keeps the Player files in a collapsed panel that opens', async () => {
+    const { fixture } = await renderTab();
+    const header = screen.getByRole('button', { name: 'Player Files' });
+
+    expect(header).toHaveAttribute('aria-expanded', 'false');
+    await userEvent.setup().click(header);
+    fixture.detectChanges();
+
+    expect(header).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  /**
    * Verifies: a linked template's applications, with each team's display order, and its files, with their teams, are shown read-only in place of the MSEL's own.
    * Interacts with: MselPlayerViewService.getMselPlayerViewTemplate (stub), the two read-only tables.
    * Data: MSEL role Owner; a MSEL linked to Exercise Template, which has Mail on Blue (0) and Red (1) and briefing.pdf on Red.

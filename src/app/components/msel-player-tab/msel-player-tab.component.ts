@@ -6,6 +6,10 @@ import { Component, OnDestroy, OnInit, inject, input } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { MatButton, MatIconButton } from '@angular/material/button';
+import {
+  MatExpansionPanel,
+  MatExpansionPanelHeader,
+} from '@angular/material/expansion';
 import { MatIcon } from '@angular/material/icon';
 import { MatFormField, MatLabel } from '@angular/material/input';
 import { MatOption, MatSelect } from '@angular/material/select';
@@ -57,6 +61,8 @@ import { PlayerFileListComponent } from '../player-file-list/player-file-list.co
     DatePipe,
     FormsModule,
     MatButton,
+    MatExpansionPanel,
+    MatExpansionPanelHeader,
     MatFormField,
     MatIcon,
     MatIconButton,
