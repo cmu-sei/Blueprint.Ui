@@ -72,7 +72,7 @@ export interface MselChange {
      */
     onEventList?: boolean | null;
     /**
-     * The integration to turn on: Player, Gallery, Cite, Steamfitter or Caster
+     * The integration to turn on: Player, Gallery, Cite or Caster
      */
     integration?: string | null;
     /**
