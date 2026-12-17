@@ -17,6 +17,7 @@
 
 export const IntegrationType = {
     Deploy: 'Deploy',
+    Clone: 'Clone',
     Connect: 'Connect'
 } as const;
 export type IntegrationType = typeof IntegrationType[keyof typeof IntegrationType];

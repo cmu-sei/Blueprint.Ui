@@ -45,6 +45,20 @@ export interface Msel {
     usePlayer?: boolean;
     playerViewId?: string | null;
     playerIntegrationType?: IntegrationType;
+    /**
+     * The Player view template a push clones; while one is linked, the MSEL\'s own applications and files are not pushed.
+     */
+    playerViewTemplateId?: string | null;
+    /**
+     * The linked template\'s name, as Player gave it when the template was linked.
+     */
+    playerViewTemplateName?: string | null;
+    /**
+     * The view template the MSEL\'s Player applications, team roles and files were last stored from, when and by whom.
+     */
+    playerViewStoredFromName?: string | null;
+    playerViewStoredDate?: Date | null;
+    playerViewStoredBy?: string | null;
     useGallery?: boolean;
     galleryCollectionId?: string | null;
     galleryExhibitId?: string | null;

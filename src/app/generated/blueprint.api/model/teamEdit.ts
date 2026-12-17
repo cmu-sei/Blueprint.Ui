@@ -24,6 +24,7 @@ export interface TeamEdit {
     canTeamLeaderInvite?: boolean;
     canTeamMemberInvite?: boolean;
     casterTeamVariable?: string | null;
+    playerTeamRoleName?: string | null;
     domain?: string | null;
 }
 

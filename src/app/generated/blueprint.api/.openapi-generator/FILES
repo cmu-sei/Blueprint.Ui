@@ -31,6 +31,7 @@ api/mselCompetency.service.ts
 api/mselExecution.service.ts
 api/mselImage.service.ts
 api/mselPage.service.ts
+api/mselPlayerView.service.ts
 api/mselScoringModel.service.ts
 api/mselTechnique.service.ts
 api/mselUnit.service.ts
@@ -39,6 +40,7 @@ api/organization.service.ts
 api/player.service.ts
 api/playerApplication.service.ts
 api/playerApplicationTeam.service.ts
+api/playerFile.service.ts
 api/proficiencyLevel.service.ts
 api/proficiencyScale.service.ts
 api/scenarioEvent.service.ts
@@ -220,6 +222,15 @@ model/playerApplicationEdit.ts
 model/playerApplicationTeam.ts
 model/playerApplicationTeamCreate.ts
 model/playerApplicationTeamEdit.ts
+model/playerFile.ts
+model/playerFileEdit.ts
+model/playerTeamRole.ts
+model/playerViewTemplate.ts
+model/playerViewTemplateApplication.ts
+model/playerViewTemplateApplicationTeam.ts
+model/playerViewTemplateContents.ts
+model/playerViewTemplateFile.ts
+model/playerViewTemplateTeam.ts
 model/problemDetails.ts
 model/proficiencyLevel.ts
 model/proficiencyLevelCreate.ts
@@ -257,6 +268,7 @@ model/teamPermission.ts
 model/teamRole.ts
 model/teamType.ts
 model/teamUser.ts
+model/teamUserPlayerRole.ts
 model/technique.ts
 model/techniqueCountermeasure.ts
 model/techniqueCountermeasureImport.ts

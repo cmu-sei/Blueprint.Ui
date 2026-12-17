@@ -23,5 +23,6 @@ export interface TeamUser {
     id?: string;
     userId?: string;
     teamId?: string;
+    playerTeamRoleName?: string | null;
 }
 

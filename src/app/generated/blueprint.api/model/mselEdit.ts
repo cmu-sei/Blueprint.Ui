@@ -23,6 +23,10 @@ export interface MselEdit {
     status?: MselItemStatus;
     usePlayer?: boolean;
     playerIntegrationType?: IntegrationType;
+    /**
+     * The Player view template a push clones instead of building a view from the MSEL\'s own applications and files. The caller must be able to view it in Player, and it must be a template.
+     */
+    playerViewTemplateId?: string | null;
     useGallery?: boolean;
     galleryIntegrationType?: IntegrationType;
     useCite?: boolean;

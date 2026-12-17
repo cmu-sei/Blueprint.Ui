@@ -3,6 +3,7 @@
  Released under a MIT (SEI)-style license. See LICENSE.md in the
  project root for license information.
 */
+
 /**
  * Blueprint API
  *
@@ -20,8 +21,10 @@ export interface View {
     name?: string | null;
     description?: string | null;
     status?: ViewStatus;
-    canManage?: boolean;
     parentViewId?: string | null;
+    isTemplate?: boolean;
+    dateCreated?: Date;
+    defaultTeamId?: string | null;
 }
 export namespace View {
 }
