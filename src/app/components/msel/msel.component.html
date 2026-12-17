@@ -290,16 +290,22 @@ project root for license information or contact permission@sei.cmu.edu for full 
         <app-scenario-event-list
           [loggedInUserId]="loggedInUserId()"
           [userTheme]="userTheme$() | async"
+          [newTabUrl]="mselPageUrl('starter')"
         />
       }
       @if (selectedTab === 'Exercise View') {
-        <app-msel-view [tabHeight]="48" [userTheme]="userTheme$() | async" />
+        <app-msel-view
+          [tabHeight]="48"
+          [userTheme]="userTheme$() | async"
+          [newTabUrl]="mselPageUrl('view')"
+        />
       }
       @if (selectedTab === 'Assessor View') {
         <app-assessor-view
           [loggedInUserId]="loggedInUserId()"
           [userTheme]="userTheme$() | async"
           [canEditCheckboxes]="canEditCheckboxes()"
+          [newTabUrl]="mselPageUrl('assess')"
         />
       }
       @if (selectedTab === 'Facilitator View' && canViewFacilitatorTab) {
@@ -307,6 +313,8 @@ project root for license information or contact permission@sei.cmu.edu for full 
           [loggedInUserId]="loggedInUserId()"
           [userTheme]="userTheme$() | async"
           [canFacilitate]="canFacilitateTab"
+          [newTabUrl]="mselPageUrl('facilitate')"
+          [tasksPageUrl]="mselPageUrl('tasks')"
         />
       }
       @if (selectedTab === 'Invitations') {

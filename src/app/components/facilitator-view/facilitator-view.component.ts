@@ -148,6 +148,10 @@ export class FacilitatorViewComponent implements ScenarioEventView {
 
   readonly loggedInUserId = input<string>(undefined);
   readonly userTheme = input<Theme>(undefined);
+  /** this view's own page, linked from its top row; the standalone pages leave it empty */
+  readonly newTabUrl = input<string>('');
+  /** the MSEL's Tasks page, linked beside the view's own */
+  readonly tasksPageUrl = input<string>('');
   /** Whether the user may act: start moves and groups, run tasks and pause. */
   readonly canFacilitate = input(false);
   // On the standalone page there is no Data Fields tab beside this view.

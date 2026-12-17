@@ -40,6 +40,29 @@ Released under a MIT (SEI)-style license. See LICENSE.md in the project root for
       >
         <mat-icon fontIcon="mdi-arrow-collapse-vertical" />
       </button>
+      @if (newTabUrl()) {
+        <a
+          [href]="newTabUrl()"
+          target="_blank"
+          class="open-link"
+          title="Open in new tab"
+          aria-label="Open in new tab"
+        >
+          <mat-icon class="mdi-18px" fontIcon="mdi-open-in-new" />
+        </a>
+      }
+      @if (tasksPageUrl()) {
+        <a
+          [href]="tasksPageUrl()"
+          target="_blank"
+          class="open-link"
+          title="Open Tasks Page in new tab"
+          aria-label="Open Tasks Page in new tab"
+        >
+          <mat-icon class="mdi-18px" fontIcon="mdi-open-in-new" />
+          <span class="open-link-label">Tasks Page</span>
+        </a>
+      }
     </div>
     <!-- what is announced as it changes: the status, not the buttons -->
     <div class="summary-status" aria-live="polite">

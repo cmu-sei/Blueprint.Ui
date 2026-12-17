@@ -102,7 +102,6 @@ import { MatDatepickerToggle } from '@angular/material/datepicker';
 import { DurationEditComponent } from '../shared/duration-edit/duration-edit.component';
 import { MatSelect } from '@angular/material/select';
 import { MatOption } from '@angular/material/autocomplete';
-import { ClipboardModule } from 'ngx-clipboard';
 import {
   MatExpansionPanel,
   MatExpansionPanelHeader,
@@ -154,7 +153,6 @@ import { reloadOnReconnect } from 'src/app/services/hub-reconnect.service';
     DurationEditComponent,
     MatSelect,
     MatOption,
-    ClipboardModule,
     MatExpansionPanel,
     MatExpansionPanelHeader,
     MatExpansionPanelTitle,
@@ -262,11 +260,6 @@ export class MselInfoComponent implements OnDestroy, OnInit {
     'Professional Support',
   ];
   courseModes: string[] = ['Online', 'Onsite', 'Blended'];
-  viewUrl: string;
-  starterUrl: string;
-  assessorUrl: string;
-  facilitatorUrl: string;
-  tasksUrl: string;
   isBusy = true;
   dataFieldList: DataField[] = [];
   scenarioEventList: ScenarioEvent[] = [];
@@ -312,15 +305,6 @@ export class MselInfoComponent implements OnDestroy, OnInit {
           Object.assign(this.originalMsel, msel);
           Object.assign(this.msel, msel);
           if (isNewMselId) {
-            this.viewUrl = document.baseURI + 'msel/' + this.msel.id + '/view';
-            this.starterUrl =
-              document.baseURI + 'starter/?msel=' + this.msel.id;
-            this.assessorUrl =
-              document.baseURI + 'assess/?msel=' + this.msel.id;
-            this.facilitatorUrl =
-              document.baseURI + 'facilitate/?msel=' + this.msel.id;
-            this.tasksUrl =
-              document.baseURI + 'msel/' + this.msel.id + '/tasks';
             this.mselCompetencyDataService.loadByMsel(msel.id);
             // the Caster warning needs to know whether any application opens the VM UI
             this.playerApplicationDataService.loadByMsel(msel.id);

@@ -359,6 +359,8 @@ export class AssessorViewComponent
 
   readonly loggedInUserId = input<string>(undefined);
   readonly userTheme = input<Theme>(undefined);
+  /** this view's own page, linked from its top row; the standalone pages leave it empty */
+  readonly newTabUrl = input<string>('');
   readonly canEditCheckboxes = input(false);
   // On the standalone assessor page there is no Data Fields tab beside this view,
   // so the empty state says where the fields are chosen instead of pointing at the tab.

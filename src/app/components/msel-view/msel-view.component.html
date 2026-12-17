@@ -27,6 +27,17 @@ project root for license information or contact permission@sei.cmu.edu for full 
           <mat-icon class="mdi-24px" fontIcon="mdi-filter-off-outline" />
         </button>
       }
+      @if (newTabUrl()) {
+        <a
+          [href]="newTabUrl()"
+          target="_blank"
+          class="open-link"
+          title="Open in new tab"
+          aria-label="Open in new tab"
+        >
+          <mat-icon class="mdi-18px" fontIcon="mdi-open-in-new" />
+        </a>
+      }
       @if (msel.status === 'Deployed') {
         <app-msel-progress
           class="exercise-progress"

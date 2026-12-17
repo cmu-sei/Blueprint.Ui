@@ -124,6 +124,8 @@ export class MselViewComponent implements OnDestroy, ScenarioEventView {
 
   readonly tabHeight = input<number>(undefined);
   readonly userTheme = input<Theme>(undefined);
+  /** this view's own page, linked from its top row; the standalone pages leave it empty */
+  readonly newTabUrl = input<string>('');
   // context menu
   readonly contextMenu = viewChild(MatMenuTrigger);
   contextMenuPosition = { x: '0px', y: '0px' };

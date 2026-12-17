@@ -599,6 +599,18 @@ export class MselComponent implements OnDestroy {
   }
 
   // the open tab's unsaved work, for the pages that hold edits until they are saved
+  /** a page of this MSEL's own, for the link that opens it in a new tab from its tab */
+  mselPageUrl(
+    page: 'view' | 'tasks' | 'starter' | 'assess' | 'facilitate',
+  ): string {
+    if (!this.selectedMselId) {
+      return '';
+    }
+    return page === 'view' || page === 'tasks'
+      ? document.baseURI + 'msel/' + this.selectedMselId + '/' + page
+      : document.baseURI + page + '/?msel=' + this.selectedMselId;
+  }
+
   private unsavedChangesMessage(): string {
     if (
       this.selectedTab === 'Info' &&

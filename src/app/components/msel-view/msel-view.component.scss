@@ -111,3 +111,23 @@ td {
   align-items: center;
   white-space: nowrap;
 }
+
+// opens this view's own page in a new tab, styled like the Info tab's Open in Player links
+.open-link {
+  margin-left: 8px;
+  color: var(--mat-sys-primary);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  text-decoration: none;
+
+  &:hover {
+    opacity: 0.7;
+  }
+
+  mat-icon {
+    font-size: 18px;
+    width: 18px;
+    height: 18px;
+  }
+}

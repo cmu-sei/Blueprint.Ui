@@ -207,6 +207,17 @@ project root for license information or contact permission@sei.cmu.edu for full 
                     Delete selected events
                   </button>
                 </mat-menu>
+                @if (newTabUrl()) {
+                  <a
+                    [href]="newTabUrl()"
+                    target="_blank"
+                    class="open-link"
+                    title="Open MSEL Starter"
+                    aria-label="Open MSEL Starter"
+                  >
+                    <mat-icon class="mdi-18px" fontIcon="mdi-open-in-new" />
+                  </a>
+                }
               </div>
             </th>
             <!-- Move header -->

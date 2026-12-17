@@ -187,6 +187,8 @@ export class ScenarioEventListComponent
 
   readonly loggedInUserId = input<string>(undefined);
   readonly userTheme = input<Theme>(undefined);
+  /** this view's own page, linked from its top row; the standalone pages leave it empty */
+  readonly newTabUrl = input<string>('');
   readonly isStarterMsel = input<boolean>(undefined);
   msel = new MselPlus();
 

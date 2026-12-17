@@ -85,6 +85,17 @@ project root for license information or contact permission@sei.cmu.edu for full 
         >
           <mat-icon class="mdi-24px" fontIcon="mdi-printer" />
         </button>
+        @if (newTabUrl()) {
+          <a
+            [href]="newTabUrl()"
+            target="_blank"
+            class="open-link"
+            title="Open in new tab"
+            aria-label="Open in new tab"
+          >
+            <mat-icon class="mdi-18px" fontIcon="mdi-open-in-new" />
+          </a>
+        }
         <!-- where the deployed exercise is, as the Facilitator View starts it -->
         @if (msel.status === 'Deployed') {
           <app-msel-progress
