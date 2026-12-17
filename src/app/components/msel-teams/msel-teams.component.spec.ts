@@ -27,6 +27,8 @@ import {
   Msel,
   MselCasterExportService,
   MselRole,
+  PlayerService,
+  PlayerTeamRole,
   SystemPermission,
   SystemPermissionsService,
   Team,
@@ -109,6 +111,7 @@ async function renderMselTeams(
     teamVariables?: (id: string) => Observable<CasterTeamVariable[]>;
     copyVariables?: () => Observable<CasterTeamVariable[]>;
     dialogOpen?: Pick<MatDialog, 'open'>['open'];
+    playerTeamRoles?: () => Observable<PlayerTeamRole[]>;
   } = {},
 ) {
   const {
@@ -119,7 +122,13 @@ async function renderMselTeams(
     teamVariables = () => of<CasterTeamVariable[]>([]),
     copyVariables = () => of<CasterTeamVariable[]>([]),
     dialogOpen,
+    playerTeamRoles = () =>
+      of<PlayerTeamRole[]>([{ id: 'role-1', name: 'Observer' }]),
   } = overrides;
+  // a MSEL that uses Player offers Player's team roles in the team dialog
+  const playerApi = {
+    getPlayerTeamRoles: vi.fn(() => playerTeamRoles()),
+  } satisfies ApiStub<PlayerService>;
   const citeApi = {
     getTeamTypes: vi.fn(() => of<TeamType[]>([{ id: 'tt-1', name: 'Agency' }])),
   } satisfies ApiStub<CiteService>;
@@ -165,6 +174,7 @@ async function renderMselTeams(
       PermissionDataService,
       { provide: CiteService, useValue: citeApi },
       { provide: CasterService, useValue: casterApi },
+      { provide: PlayerService, useValue: playerApi },
       { provide: MselCasterExportService, useValue: copyApi },
       { provide: TeamService, useValue: teamApi },
       { provide: UnitService, useValue: unitApi },
@@ -717,6 +727,7 @@ describe('MselTeamsComponent', () => {
           blue_cell: ['Cyan Team'],
           red_team: ['Crimson'],
         },
+        playerTeamRoles: ['Observer'],
       });
       const stored = TestBed.inject(TeamQuery).getEntity(teams[0].id);
       expect(stored).toEqual(teams[0]);
@@ -771,6 +782,7 @@ describe('MselTeamsComponent', () => {
           blue_cell: ['Blue Team', 'Cyan Team'],
           red_team: ['Crimson'],
         },
+        playerTeamRoles: ['Observer'],
       });
     });
 

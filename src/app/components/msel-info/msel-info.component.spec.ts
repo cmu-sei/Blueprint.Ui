@@ -357,7 +357,11 @@ async function renderInfo(
       {
         provide: ComnSettingsService,
         useValue: {
-          settings: { CasterUrl: casterUrl, VmUrl: 'http://vm.example' },
+          settings: {
+            CasterUrl: casterUrl,
+            VmUrl: 'http://vm.example',
+            PlayerUrl: 'http://player.example',
+          },
         } satisfies Pick<ComnSettingsService, 'settings'>,
       },
       { provide: CrucibleDialogService, useValue: dialog },
@@ -901,6 +905,119 @@ describe('MselInfoComponent', () => {
       expect(screen.getByText(label)).toBeInTheDocument();
     },
   );
+
+  describe('Player', () => {
+    const openTabs = (fixture: ComponentFixture<MselInfoComponent>) =>
+      recordEmissions(outputToObservable(fixture.componentInstance.openTab));
+
+    /**
+     * Verifies: a MSEL linked to a Player view template says the push clones it, with a link to it in Player.
+     * Interacts with: playerSummary, getPlayerViewTemplateUrl.
+     * Data: MSEL role Owner; a pending MSEL using Player, linked to template tpl-1 named Exercise Template.
+     */
+    it('summarizes the linked view template', async () => {
+      await renderInfo({
+        myRoles: [MselRole.Owner],
+        mselExtra: {
+          usePlayer: true,
+          playerViewTemplateId: 'tpl-1',
+          playerViewTemplateName: 'Exercise Template',
+        },
+      });
+
+      expect(
+        screen.getByText('Exercise Template, which the push clones'),
+      ).toBeInTheDocument();
+      expect(screen.getByTitle('Open view template in Player')).toHaveAttribute(
+        'href',
+        'http://player.example/view/tpl-1',
+      );
+    });
+
+    /**
+     * Verifies: with no template, the summary says where the push's view comes from: a stored template, or the MSEL's own applications and files.
+     * Interacts with: playerSummary, getPlayerViewTemplateUrl.
+     * Data: MSEL role Owner; a pending MSEL using Player with no template, stored from Exercise Template or never stored.
+     */
+    it.each([
+      [
+        { playerViewStoredFromName: 'Exercise Template' },
+        'none; stored in Blueprint from Exercise Template',
+      ],
+      [
+        {},
+        "none; the push builds the view from the MSEL's own applications and files",
+      ],
+    ])(
+      'summarizes a MSEL with no view template (%o)',
+      async (extra: Partial<Msel>, summary: string) => {
+        await renderInfo({
+          myRoles: [MselRole.Owner],
+          mselExtra: { usePlayer: true, ...extra },
+        });
+
+        expect(screen.getByText(summary)).toBeInTheDocument();
+        expect(
+          screen.queryByTitle('Open view template in Player'),
+        ).not.toBeInTheDocument();
+      },
+    );
+
+    /**
+     * Verifies: the deployed view's GUID shows under the Player row, and a MSEL not using Player shows no Player details.
+     * Interacts with: the integration-details block, getPlayerViewUrl.
+     * Data: MSEL role Owner; a deployed MSEL using Player with view view-1; then one not using Player.
+     */
+    it('shows the deployed view under the Player row', async () => {
+      await renderInfo({
+        myRoles: [MselRole.Owner],
+        mselExtra: {
+          usePlayer: true,
+          status: MselItemStatus.Deployed,
+          playerViewId: 'view-1',
+        },
+      });
+
+      expect(screen.getByTitle('view-1')).toHaveTextContent('view-1');
+      expect(screen.getByTitle('Open in Player')).toBeInTheDocument();
+    });
+
+    /**
+     * Verifies: a MSEL not using Player shows neither the template summary nor the Player tab button.
+     * Interacts with: the integration-details block.
+     * Data: MSEL role Owner; a pending MSEL not using Player, though linked to a template.
+     */
+    it('shows no Player details for a MSEL not using Player', async () => {
+      await renderInfo({
+        myRoles: [MselRole.Owner],
+        mselExtra: { usePlayer: false, playerViewTemplateId: 'tpl-1' },
+      });
+
+      expect(screen.queryByText('View Template:')).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole('button', { name: 'Open the Player tab' }),
+      ).not.toBeInTheDocument();
+    });
+
+    /**
+     * Verifies: Open the Player tab asks the MSEL page to open that rail tab.
+     * Interacts with: openTab.
+     * Data: MSEL role Owner; a pending MSEL using Player.
+     */
+    it('opens the Player tab', async () => {
+      const { fixture } = await renderInfo({
+        myRoles: [MselRole.Owner],
+        mselExtra: { usePlayer: true },
+      });
+      const opened = openTabs(fixture);
+
+      await userEvent
+        .setup()
+        .click(screen.getByRole('button', { name: 'Open the Player tab' }));
+
+      expect(opened).toEqual(['Player']);
+    });
+  });
 
   describe('Caster', () => {
     // The directory is chosen on the Caster tab, so the integration section has no mat-select while CITE is off.

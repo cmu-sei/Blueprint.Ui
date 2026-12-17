@@ -42,7 +42,11 @@ import {
   MselUnit,
   Unit,
   CiteService,
+  PlayerService,
+  TeamUserService,
 } from 'src/app/generated/blueprint.api';
+import { ErrorService } from 'src/app/services/error/error.service';
+import { integrationsLocked } from 'src/app/utilities/msel-permissions';
 import { TeamUserDataService } from 'src/app/data/team-user/team-user-data.service';
 import { TeamUserQuery } from 'src/app/data/team-user/team-user.query';
 import { CurrentUserQuery, UserQuery } from 'src/app/data/user/user.query';
@@ -110,6 +114,9 @@ export class TeamUsersComponent implements OnDestroy, OnInit, AfterViewInit {
   private unitQuery = inject(UnitQuery);
   private permissionDataService = inject(PermissionDataService);
   private citeService = inject(CiteService);
+  private playerService = inject(PlayerService);
+  private teamUserService = inject(TeamUserService);
+  private errorService = inject(ErrorService);
   private changeDetectorRef = inject(ChangeDetectorRef);
 
   readonly team = input<Team>(undefined);
@@ -132,6 +139,8 @@ export class TeamUsersComponent implements OnDestroy, OnInit, AfterViewInit {
   teamMemberFilterString = '';
   sort: Sort = { active: 'name', direction: 'asc' };
   teamRoles: string[] = [];
+  // Player's team roles, which a member can be given on top of their team's; loaded for a MSEL that uses Player
+  playerTeamRoles: string[] | null = null;
   msel = new MselPlus();
   loggedInUserId = '';
   private unsubscribe$ = new Subject();
@@ -207,6 +216,12 @@ export class TeamUsersComponent implements OnDestroy, OnInit, AfterViewInit {
       .subscribe((msel) => {
         if (msel) {
           Object.assign(this.msel, msel);
+          this.displayedTeamUserColumns = msel.usePlayer
+            ? ['name', 'type', 'playerRole', 'id']
+            : ['name', 'type', 'id'];
+          if (msel.usePlayer && this.playerTeamRoles === null) {
+            this.loadPlayerTeamRoles();
+          }
         }
       });
     // Subscribe to current user
@@ -450,6 +465,49 @@ export class TeamUsersComponent implements OnDestroy, OnInit, AfterViewInit {
       } as UserTeamRole;
       this.userTeamRoleDataService.add(umr);
     }
+  }
+
+  private loadPlayerTeamRoles() {
+    this.playerTeamRoles = [];
+    this.playerService
+      .getPlayerTeamRoles()
+      .pipe(takeUntil(this.unsubscribe$))
+      .subscribe({
+        next: (roles) => {
+          this.playerTeamRoles = roles.map((r) => r.name).filter((n) => !!n);
+        },
+        // the stored roles still show; Player is asked again when the page opens
+        error: (error) =>
+          console.error('Failed to load Player team roles:', error),
+      });
+  }
+
+  // the API's rule for a member's Player role, as for putting them on the team: ManageUsers or the MSEL's owner
+  canSetPlayerRole(): boolean {
+    return (
+      !integrationsLocked(this.msel) &&
+      (this.permissionDataService.hasPermission(SystemPermission.ManageUsers) ||
+        this.msel.hasRole(this.loggedInUserId, '').owner)
+    );
+  }
+
+  // the roles offered, with a stored one Player does not list, so it can be seen and cleared
+  playerRoleOptions(teamUser: TeamUser): string[] {
+    const roles = this.playerTeamRoles || [];
+    const stored = teamUser.playerTeamRoleName;
+    return stored && !roles.includes(stored) ? [stored, ...roles] : roles;
+  }
+
+  setPlayerRole(teamUser: TeamUser, role: string) {
+    this.teamUserService
+      .setTeamUserPlayerRole(teamUser.id, { playerTeamRoleName: role || null })
+      .subscribe({
+        next: (updated) => this.teamUserDataService.updateStore(updated),
+        error: (err) => {
+          this.errorService.handleError(err);
+          this.teamUserDataService.updateStore({ ...teamUser });
+        },
+      });
   }
 
   onAnotherTeam(userId: string): boolean {

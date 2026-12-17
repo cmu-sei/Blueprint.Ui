@@ -493,34 +493,60 @@ project root for license information or contact permission@sei.cmu.edu for full 
                       >Player</mat-checkbox
                     >
                   </div>
-                  @if (
-                    !msel.isTemplate && msel.usePlayer && msel.playerViewId
-                  ) {
+                  @if (msel.usePlayer) {
                     <div class="integration-details">
                       <div class="integration-field">
-                        <span class="integration-label">View:</span>
-                        <span
-                          class="integration-guid"
-                          [title]="msel.playerViewId"
-                          >{{ msel.playerViewId }}</span
-                        >
-                        @if (playerViewName) {
-                          <span class="integration-name">{{
-                            playerViewName
-                          }}</span>
+                        <span class="integration-label">View Template:</span>
+                        <span class="integration-summary">{{
+                          playerSummary()
+                        }}</span>
+                        @if (getPlayerViewTemplateUrl()) {
+                          <a
+                            [href]="getPlayerViewTemplateUrl()"
+                            target="_blank"
+                            class="integration-link"
+                            title="Open view template in Player"
+                          >
+                            <mat-icon
+                              class="mdi-18px"
+                              fontIcon="mdi-open-in-new"
+                            />
+                          </a>
                         }
-                        <a
-                          [href]="getPlayerViewUrl()"
-                          target="_blank"
-                          class="integration-link"
-                          title="Open in Player"
+                        <button
+                          mat-stroked-button
+                          class="integration-tab-link"
+                          (click)="openTab.emit('Player')"
                         >
-                          <mat-icon
-                            class="mdi-18px"
-                            fontIcon="mdi-open-in-new"
-                          />
-                        </a>
+                          Open the Player tab
+                        </button>
                       </div>
+                      @if (!msel.isTemplate && msel.playerViewId) {
+                        <div class="integration-field">
+                          <span class="integration-label">View:</span>
+                          <span
+                            class="integration-guid"
+                            [title]="msel.playerViewId"
+                            >{{ msel.playerViewId }}</span
+                          >
+                          @if (playerViewName) {
+                            <span class="integration-name">{{
+                              playerViewName
+                            }}</span>
+                          }
+                          <a
+                            [href]="getPlayerViewUrl()"
+                            target="_blank"
+                            class="integration-link"
+                            title="Open in Player"
+                          >
+                            <mat-icon
+                              class="mdi-18px"
+                              fontIcon="mdi-open-in-new"
+                            />
+                          </a>
+                        </div>
+                      }
                     </div>
                   }
                 </div>

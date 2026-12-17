@@ -52,7 +52,7 @@ import { DataFieldListComponent } from '../data-field-list/data-field-list.compo
 import { OrganizationListComponent } from '../organization-list/organization-list.component';
 import { MselNetworksComponent } from '../msel-networks/msel-networks.component';
 import { MoveListComponent } from '../move-list/move-list.component';
-import { PlayerApplicationListComponent } from '../player-application-list/player-application-list.component';
+import { MselPlayerTabComponent } from '../msel-player-tab/msel-player-tab.component';
 import { CardListComponent } from '../card-list/card-list.component';
 import { CiteActionListComponent } from '../cite-action-list/cite-action-list.component';
 import { CiteDutyListComponent } from '../cite-duty-list/cite-duty-list.component';
@@ -108,8 +108,8 @@ class MoveListStub {
   readonly loggedInUserId = input<string>(undefined);
   readonly canEditMsel = input<boolean>(undefined);
 }
-@Component({ selector: 'app-player-application-list', template: '' })
-class PlayerApplicationListStub {
+@Component({ selector: 'app-msel-player-tab', template: '' })
+class MselPlayerTabStub {
   readonly loggedInUserId = input<string>(undefined);
 }
 @Component({ selector: 'app-card-list', template: '' })
@@ -260,10 +260,7 @@ async function renderMsel(
       { replace: OrganizationListComponent, with: OrganizationListStub },
       { replace: MselNetworksComponent, with: MselNetworksStub },
       { replace: MoveListComponent, with: MoveListStub },
-      {
-        replace: PlayerApplicationListComponent,
-        with: PlayerApplicationListStub,
-      },
+      { replace: MselPlayerTabComponent, with: MselPlayerTabStub },
       { replace: CardListComponent, with: CardListStub },
       { replace: CiteActionListComponent, with: CiteActionListStub },
       { replace: CiteDutyListComponent, with: CiteDutyListStub },
@@ -599,7 +596,7 @@ describe('MselComponent', () => {
 
     expect(nav().getByText('Moves')).toBeInTheDocument();
     for (const tab of [
-      'Player Apps',
+      'Player',
       'Gallery Cards',
       'Scoring Model',
       'Actions',
@@ -660,6 +657,26 @@ describe('MselComponent', () => {
     ).toBeDefined();
     expect(JSON.parse(localStorage.getItem('uiState')).selectedMselTab).toBe(
       opens,
+    );
+  });
+
+  /**
+   * Verifies: a saved Player Apps tab, the Player tab's old name, opens the Player tab with the user, and is saved under its new name.
+   * Interacts with: real UIDataService over localStorage, MselPlayerTabStub input.
+   * Data: the saved tab Player Apps; a MSEL using Player.
+   */
+  it('reopens a saved Player Apps tab as the Player tab', async () => {
+    localStorage.setItem(
+      'uiState',
+      JSON.stringify({ selectedMselTab: 'Player Apps' }),
+    );
+
+    const { fixture } = await renderMsel();
+
+    expect(fixture.componentInstance.selectedTab).toBe('Player');
+    expect(child(fixture, MselPlayerTabStub)?.loggedInUserId()).toBe('user-me');
+    expect(JSON.parse(localStorage.getItem('uiState')).selectedMselTab).toBe(
+      'Player',
     );
   });
 

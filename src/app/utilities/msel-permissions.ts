@@ -42,6 +42,16 @@ export function canEditCasterCopy(
   return canEditScoringModel(msel, userId, hasEditMsels);
 }
 
+// The API's rule for storing a MSEL's Player view template in it (PlayerViewTemplateService.StoreAsync): the same as
+// for its scoring model.
+export function canStorePlayerView(
+  msel: MselPlus | undefined,
+  userId: string,
+  hasEditMsels: boolean,
+): boolean {
+  return canEditScoringModel(msel, userId, hasEditMsels);
+}
+
 // Pushing, Pulling and Deployed are set only by pushing and pulling integrations.
 const PIPELINE_STATUSES: MselItemStatus[] = [
   MselItemStatus.Pushing,

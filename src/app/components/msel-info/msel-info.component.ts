@@ -1364,6 +1364,26 @@ export class MselInfoComponent implements OnDestroy, OnInit {
     return `${baseUrl}view/${this.msel.playerViewId}`;
   }
 
+  getPlayerViewTemplateUrl(): string {
+    if (!this.msel.playerViewTemplateId) return '';
+    let baseUrl = this.settingsService.settings.PlayerUrl || '';
+    if (baseUrl && baseUrl.slice(-1) !== '/') {
+      baseUrl = baseUrl + '/';
+    }
+    return `${baseUrl}view/${this.msel.playerViewTemplateId}`;
+  }
+
+  // what the push builds the Player view from: a view template it clones, or the MSEL's own applications and files
+  playerSummary(): string {
+    if (this.msel.playerViewTemplateId) {
+      return `${this.msel.playerViewTemplateName || this.msel.playerViewTemplateId}, which the push clones`;
+    }
+    if (this.msel.playerViewStoredFromName) {
+      return `none; stored in Blueprint from ${this.msel.playerViewStoredFromName}`;
+    }
+    return "none; the push builds the view from the MSEL's own applications and files";
+  }
+
   getGalleryExhibitUrl(): string {
     if (!this.msel.galleryExhibitId) return '';
     const baseUrl = this.settingsService.settings.GalleryUrl || '';

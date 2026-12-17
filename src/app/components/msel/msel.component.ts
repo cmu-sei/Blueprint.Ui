@@ -81,7 +81,7 @@ import { DataFieldListComponent } from '../data-field-list/data-field-list.compo
 import { OrganizationListComponent } from '../organization-list/organization-list.component';
 import { MselNetworksComponent } from '../msel-networks/msel-networks.component';
 import { MoveListComponent } from '../move-list/move-list.component';
-import { PlayerApplicationListComponent } from '../player-application-list/player-application-list.component';
+import { MselPlayerTabComponent } from '../msel-player-tab/msel-player-tab.component';
 import { CardListComponent } from '../card-list/card-list.component';
 import { CiteActionListComponent } from '../cite-action-list/cite-action-list.component';
 import { CiteDutyListComponent } from '../cite-duty-list/cite-duty-list.component';
@@ -127,7 +127,7 @@ const ASSISTANT_WIDTH_KEY = 'blueprint.askAiPanelWidth';
     OrganizationListComponent,
     MselNetworksComponent,
     MoveListComponent,
-    PlayerApplicationListComponent,
+    MselPlayerTabComponent,
     CardListComponent,
     CiteActionListComponent,
     CiteDutyListComponent,
@@ -222,6 +222,7 @@ export class MselComponent implements OnDestroy {
   readonly tabs = viewChildren<MatTab>('MatTab');
   readonly mselInfoComponent = viewChild(MselInfoComponent);
   readonly scoringModelTab = viewChild(MselScoringModelTabComponent);
+  readonly playerTab = viewChild(MselPlayerTabComponent);
   readonly casterTab = viewChild(MselCasterTabComponent);
   tabList: string[] = [
     'Info',
@@ -233,7 +234,7 @@ export class MselComponent implements OnDestroy {
     'Organizations',
     'Networks',
     'Moves',
-    'Player Apps',
+    'Player',
     'Caster',
     'Gallery Cards',
     'Scoring Model',
@@ -254,7 +255,7 @@ export class MselComponent implements OnDestroy {
     ['Organizations', 'mdi-office-building-outline'],
     ['Networks', 'mdi-lan'],
     ['Moves', 'mdi-gamepad'],
-    ['Player Apps', 'mdi-apps'],
+    ['Player', 'mdi-apps'],
     ['Caster', 'mdi-terraform'],
     ['Gallery Cards', 'mdi-view-grid-outline'],
     ['Scoring Model', 'mdi-clipboard-list-outline'],
@@ -296,8 +297,12 @@ export class MselComponent implements OnDestroy {
 
   constructor() {
     // restore the saved tab before the active MSEL, which can arrive at once, checks it; a saved name that is no
-    // longer a tab (CITE Actions and CITE Duties were renamed) opens the default tab
+    // longer a tab (CITE Actions and CITE Duties were renamed) opens the default tab; Player Apps became Player
     this.selectedTab = this.uiDataService.getMselTab();
+    if (this.selectedTab === 'Player Apps') {
+      this.selectedTab = 'Player';
+      this.uiDataService.setMselTab(this.selectedTab);
+    }
     this.keepSelectedTabShown(this.tabList);
     this.theme$ = this.authQuery.userTheme$;
     // subscribe to route changes
@@ -603,6 +608,12 @@ export class MselComponent implements OnDestroy {
       return 'You have unsaved changes on the Scoring Model page. Are you sure that you want to discard them?';
     }
     if (
+      this.selectedTab === 'Player' &&
+      this.playerTab()?.hasPendingChanges()
+    ) {
+      return 'You have unsaved changes on the Player page. Are you sure that you want to discard them?';
+    }
+    if (
       this.selectedTab === 'Caster' &&
       this.casterTab()?.hasPendingChanges()
     ) {
@@ -638,7 +649,7 @@ export class MselComponent implements OnDestroy {
     const tabList = [];
     this.tabList.forEach((tab) => {
       switch (tab) {
-        case 'Player Apps':
+        case 'Player':
           if (this.msel?.usePlayer) {
             tabList.push(tab);
           }

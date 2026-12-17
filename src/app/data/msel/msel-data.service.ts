@@ -124,6 +124,12 @@ export class MselPlus implements Msel {
   gallerySourceTypes?: Array<string>;
   galleryItemStatuses?: Array<string>;
   playerIntegrationType?: IntegrationType;
+  // the Player view template a push clones, and the one last stored in the MSEL
+  playerViewTemplateId?: string | null;
+  playerViewTemplateName?: string | null;
+  playerViewStoredFromName?: string | null;
+  playerViewStoredDate?: Date | null;
+  playerViewStoredBy?: string | null;
   galleryIntegrationType?: IntegrationType;
   citeIntegrationType?: IntegrationType;
   educationalLevel?: string;

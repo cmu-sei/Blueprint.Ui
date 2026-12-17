@@ -31,6 +31,7 @@ function teamData(
     useCite?: boolean;
     casterTeamVariables?: string[] | null;
     casterTeamVariableUsers?: { [variable: string]: string[] };
+    playerTeamRoles?: string[] | null;
   } = {},
 ) {
   const {
@@ -44,6 +45,7 @@ function teamData(
     useCite = false,
     casterTeamVariables = null,
     casterTeamVariableUsers = {},
+    playerTeamRoles = null,
   } = overrides;
   return {
     team,
@@ -52,6 +54,7 @@ function teamData(
     userList: [],
     casterTeamVariables,
     casterTeamVariableUsers,
+    playerTeamRoles,
   };
 }
 
@@ -291,6 +294,89 @@ describe('TeamEditDialogComponent', () => {
 
     // Current behavior; see agent-docs/ui-test-bugs/blueprint.ui.md.
     expect(results).toEqual([{ saveChanges: true, team: data.team }]);
+  });
+
+  describe('Player Team Role', () => {
+    const roleSelect = (
+      fixture: Parameters<typeof TestbedHarnessEnvironment.loader>[0],
+    ) => TestbedHarnessEnvironment.loader(fixture).getHarness(MatSelectHarness);
+    const optionTexts = async (select: MatSelectHarness) => {
+      await select.open();
+      return Promise.all(
+        (await select.getOptions()).map((option) => option.getText()),
+      );
+    };
+    const blueWithRole = (playerTeamRoleName: string): Team => ({
+      id: 'team-1',
+      name: 'Blue Team',
+      shortName: 'BLUE',
+      playerTeamRoleName,
+    });
+
+    /**
+     * Verifies: a MSEL not using Player passes no team roles, so the dialog has no Player Team Role field.
+     * Interacts with: the dialog template.
+     * Data: Blue Team with no Player role; playerTeamRoles null.
+     */
+    it('has no Player Team Role field for a MSEL not using Player', async () => {
+      await renderTeamEdit();
+
+      expect(screen.queryByText('Player Team Role')).not.toBeInTheDocument();
+    });
+
+    /**
+     * Verifies: the field offers Player's default and Player's team roles, and saves the chosen one by name.
+     * Interacts with: playerTeamRoleOptions, MatSelectHarness, saveTeam('playerTeamRoleName'), crucible-dialog submit, editComplete output.
+     * Data: Blue Team with no Player role; Player's roles Observer and View Admin; View Admin chosen.
+     */
+    it("saves the team's chosen Player role", async () => {
+      const { fixture, results } = await renderTeamEdit(
+        teamData({ playerTeamRoles: ['Observer', 'View Admin'] }),
+      );
+      const select = await roleSelect(fixture);
+
+      expect(await select.getValueText()).toBe("Player's default");
+      expect(await optionTexts(select)).toEqual([
+        "Player's default",
+        'Observer',
+        'View Admin',
+      ]);
+      await select.clickOptions({ text: 'View Admin' });
+      await userEvent
+        .setup()
+        .click(actions().getByRole('button', { name: 'Save' }));
+
+      expect(results).toHaveLength(1);
+      expect(results[0].team.playerTeamRoleName).toBe('View Admin');
+    });
+
+    /**
+     * Verifies: a stored role Player no longer lists stays selected and offered, and Player's default clears it to null.
+     * Interacts with: playerTeamRoleOptions, MatSelectHarness, saveTeam('playerTeamRoleName').
+     * Data: Blue Team with role Retired Role; Player's role Observer.
+     */
+    it('keeps a stored role Player does not list, and clears it', async () => {
+      const { fixture, results } = await renderTeamEdit(
+        teamData({
+          team: blueWithRole('Retired Role'),
+          playerTeamRoles: ['Observer'],
+        }),
+      );
+      const select = await roleSelect(fixture);
+
+      expect(await select.getValueText()).toBe('Retired Role');
+      expect(await optionTexts(select)).toEqual([
+        "Player's default",
+        'Retired Role',
+        'Observer',
+      ]);
+      await select.clickOptions({ text: "Player's default" });
+      await userEvent
+        .setup()
+        .click(actions().getByRole('button', { name: 'Save' }));
+
+      expect(results[0].team.playerTeamRoleName).toBeNull();
+    });
   });
 
   describe('Topology Team', () => {

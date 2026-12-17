@@ -85,6 +85,10 @@ export class TeamEditDialogComponent {
     this.data.team.citeTeamTypeId,
     [],
   );
+  public playerTeamRoleFormControl = new UntypedFormControl(
+    this.data.team.playerTeamRoleName ?? '',
+    [],
+  );
   public casterTeamVariableFormControl = new UntypedFormControl(
     this.data.team.casterTeamVariable ?? '',
     [],
@@ -168,6 +172,10 @@ export class TeamEditDialogComponent {
         this.data.team.description =
           this.descriptionFormControl.value?.toString() || '';
         break;
+      case 'playerTeamRoleName':
+        this.data.team.playerTeamRoleName =
+          this.playerTeamRoleFormControl.value?.toString() || null;
+        break;
       case 'casterTeamVariable':
         this.data.team.casterTeamVariable =
           this.casterTeamVariableFormControl.value?.toString() || null;
@@ -183,6 +191,13 @@ export class TeamEditDialogComponent {
       default:
         break;
     }
+  }
+
+  // Player's team roles, with a stored one Player does not list, so it can be seen and cleared
+  playerTeamRoleOptions(): string[] {
+    const roles: string[] = this.data.playerTeamRoles || [];
+    const stored: string = this.data.team.playerTeamRoleName;
+    return stored && !roles.includes(stored) ? [stored, ...roles] : roles;
   }
 
   /**

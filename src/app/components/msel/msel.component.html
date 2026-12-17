@@ -249,8 +249,8 @@ project root for license information or contact permission@sei.cmu.edu for full 
           [canEditMsel]="canEditMsel()"
         />
       }
-      @if (selectedTab === 'Player Apps') {
-        <app-player-application-list [loggedInUserId]="loggedInUserId()" />
+      @if (selectedTab === 'Player') {
+        <app-msel-player-tab [loggedInUserId]="loggedInUserId()" />
       }
       @if (selectedTab === 'Caster') {
         <app-msel-caster-tab [loggedInUserId]="loggedInUserId()" />

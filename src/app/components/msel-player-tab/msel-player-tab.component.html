@@ -1,0 +1,217 @@
+<!--
+Copyright 2026 Carnegie Mellon University. All Rights Reserved.
+Released under a MIT (SEI)-style license. See LICENSE.md in the
+project root for license information.
+-->
+<div class="top-toolbar">
+  <div class="sp-icon">
+    <mat-icon
+      class="mdi-24px"
+      fontIcon="mdi-apps"
+      [style.color]="'var(--mat-sys-primary)'"
+    />
+  </div>
+  <span class="toolbar-title">Player</span>
+  @if (canEditTemplate()) {
+    <span class="edit-buttons-span">
+      <button
+        mat-icon-button
+        (click)="saveChanges()"
+        style="outline: none"
+        title="Save Changes"
+        [disabled]="!isChanged || busy"
+      >
+        <mat-icon
+          class="mdi-24px self-center"
+          fontIcon="mdi-content-save-outline"
+        />
+      </button>
+      <button
+        mat-icon-button
+        (click)="cancelChanges()"
+        style="outline: none"
+        title="Cancel Changes"
+        [disabled]="!isChanged || busy"
+      >
+        <mat-icon
+          class="mdi-24px self-center"
+          fontIcon="mdi-close-circle-outline"
+        />
+      </button>
+    </span>
+    @if (isChanged) {
+      <mat-label class="change-span">Changes have not been saved!</mat-label>
+    }
+  }
+</div>
+<div class="content-area">
+  @if (msel.id) {
+    <p class="help">
+      The push builds the MSEL's Player view by cloning a Player view template,
+      or from the MSEL's own teams, applications and files when none is
+      selected.
+      @if (integrationsLocked()) {
+        They are locked while the integrations are deployed; Remove Integrations
+        on the Config tab unlocks them.
+      }
+    </p>
+
+    <h3 class="section-title">View Template</h3>
+    <div class="link-row">
+      @if (canEditTemplate()) {
+        <mat-form-field class="link-select" subscriptSizing="dynamic">
+          <mat-label>View Template</mat-label>
+          <mat-select
+            [(ngModel)]="templateId"
+            (selectionChange)="isChanged = true"
+            [disabled]="busy"
+          >
+            <mat-option [value]="null">-- None --</mat-option>
+            @if (unlistedTemplateId()) {
+              <mat-option [value]="unlistedTemplateId()"
+                >{{ msel.playerViewTemplateName || unlistedTemplateId() }} (not
+                listed by Player)</mat-option
+              >
+            }
+            @for (template of templateList; track template.id) {
+              <mat-option [value]="template.id">{{ template.name }}</mat-option>
+            }
+          </mat-select>
+        </mat-form-field>
+      } @else if (msel.playerViewTemplateId) {
+        <span class="link-label">View Template:</span>
+        <span class="link-name">{{ linkedTemplateName() }}</span>
+      } @else {
+        <span class="link-none">No view template is linked.</span>
+      }
+      @if (linkedTemplateUrl() && !isChanged) {
+        <a
+          [href]="linkedTemplateUrl()"
+          target="_blank"
+          class="link-open"
+          title="Open view template in Player"
+        >
+          <mat-icon class="mdi-18px" fontIcon="mdi-open-in-new" />
+        </a>
+      }
+    </div>
+    @if (templateError) {
+      <span class="warning">{{ templateError }}</span>
+    }
+    <p class="help">{{ pushPlan() }}</p>
+
+    <h3 class="section-title">Stored View</h3>
+    @if (canStore()) {
+      <div class="copy-actions">
+        <button
+          mat-stroked-button
+          (click)="store()"
+          [disabled]="busy || isChanged || !msel.playerViewTemplateId"
+          matTooltip="Copy the view template's applications, team roles, team members and files into the MSEL, and set the template to None"
+        >
+          <mat-icon fontIcon="mdi-content-copy" />
+          Store in Blueprint
+        </button>
+      </div>
+    }
+    @if (msel.playerViewStoredFromName) {
+      <div class="copy-details">
+        <span class="link-label">Stored From:</span>
+        <span>{{ msel.playerViewStoredFromName }}</span>
+        <span class="link-label">Stored:</span>
+        <span
+          >{{ msel.playerViewStoredDate | date: 'medium'
+          }}{{ storedByName() ? ' by ' + storedByName() : '' }}</span
+        >
+      </div>
+    } @else {
+      <span class="link-none"
+        >No view template has been stored in the MSEL.</span
+      >
+    }
+
+    @if (msel.playerViewTemplateId) {
+      <h3 class="section-title">Player Applications</h3>
+      <p class="help">
+        The view template's applications, which the clone has. Change them in
+        Player, or store the template in Blueprint to change them here.
+      </p>
+      @if (contentsError) {
+        <span class="warning">{{ contentsError }}</span>
+      } @else if (contentsLoaded && contents) {
+        <table
+          class="read-only-table"
+          aria-label="The view template's applications"
+        >
+          <thead>
+            <tr>
+              <th>Name</th>
+              <th>URL</th>
+              <th>Icon</th>
+              <th>Teams (display order)</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (application of contents.applications; track application.id) {
+              <tr>
+                <td>{{ application.name }}</td>
+                <td class="url">{{ application.url }}</td>
+                <td [title]="application.icon || ''">
+                  @if (application.icon?.startsWith('mdi-')) {
+                    <mat-icon class="mdi-24px" [fontIcon]="application.icon" />
+                  } @else if (getIconUrl(application.icon)) {
+                    <img
+                      class="app-icon"
+                      [src]="getIconUrl(application.icon)"
+                      [alt]="application.name"
+                    />
+                  }
+                </td>
+                <td>{{ applicationTeams(application) }}</td>
+              </tr>
+            } @empty {
+              <tr>
+                <td class="link-none" colspan="4">
+                  The view template has no applications.
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      } @else if (!contentsLoaded) {
+        <span class="link-none">Reading the view template from Player…</span>
+      }
+
+      <h3 class="section-title">Player Files</h3>
+      @if (contentsLoaded && contents && !contentsError) {
+        <table class="read-only-table" aria-label="The view template's files">
+          <thead>
+            <tr>
+              <th>Name</th>
+              <th>Teams</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (file of contents.files; track file.id) {
+              <tr>
+                <td>{{ file.name }}</td>
+                <td>{{ fileTeams(file) }}</td>
+              </tr>
+            } @empty {
+              <tr>
+                <td class="link-none" colspan="2">
+                  The view template has no files.
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      }
+    } @else {
+      <h3 class="section-title">Player Applications</h3>
+      <app-player-application-list [loggedInUserId]="loggedInUserId()" />
+      <h3 class="section-title">Player Files</h3>
+      <app-player-file-list [loggedInUserId]="loggedInUserId()" />
+    }
+  }
+</div>

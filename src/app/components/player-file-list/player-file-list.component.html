@@ -1,0 +1,170 @@
+<!--
+Copyright 2026 Carnegie Mellon University. All Rights Reserved.
+Released under a MIT (SEI)-style license. See LICENSE.md in the
+project root for license information.
+-->
+@if (canEdit()) {
+  <div class="upload">
+    <input
+      hidden
+      type="file"
+      multiple
+      #fileInput
+      [accept]="accept"
+      (change)="selectFiles($event)"
+    />
+    <div class="upload-row">
+      <button
+        matButton="outlined"
+        type="button"
+        (click)="chooseFiles()"
+        [disabled]="busy"
+      >
+        <mat-icon fontIcon="mdi-paperclip" />
+        Choose Files
+      </button>
+      <mat-form-field class="team-select" subscriptSizing="dynamic">
+        <mat-label>Teams</mat-label>
+        <mat-select multiple [(ngModel)]="uploadTeamIds" [disabled]="busy">
+          @for (team of mselTeams(); track team.id) {
+            <mat-option [value]="team.id">{{
+              team.shortName || team.name
+            }}</mat-option>
+          }
+        </mat-select>
+      </mat-form-field>
+      <mat-checkbox
+        [checked]="allTeamsSelected()"
+        [disabled]="busy || !mselTeams().length"
+        (change)="toggleAllTeams($event.checked)"
+        >All teams</mat-checkbox
+      >
+      <button
+        matButton="filled"
+        type="button"
+        (click)="upload()"
+        [disabled]="busy || !staged.length || !uploadTeamIds.length"
+      >
+        <mat-icon fontIcon="mdi-upload" />
+        Upload
+      </button>
+    </div>
+    @if (staged.length) {
+      <ul class="staged" aria-label="Files to upload">
+        @for (file of staged; track file.name) {
+          <li>
+            <span>{{ file.name }}</span>
+            <span class="size">{{ sizeLabel(file.size) }}</span>
+            <button
+              mat-icon-button
+              type="button"
+              (click)="unstage(file)"
+              [disabled]="busy"
+              title="Remove {{ file.name }}"
+            >
+              <mat-icon class="mdi-18px" fontIcon="mdi-close" />
+            </button>
+          </li>
+        }
+      </ul>
+    }
+    @if (!mselTeams().length) {
+      <p class="help">Add a team on the Teams tab to give it files.</p>
+    } @else {
+      <p class="help">
+        Player accepts {{ accept.split(',').join(' ') }} files. Each file goes
+        to at least one team.
+      </p>
+    }
+  </div>
+}
+
+@if (loadError) {
+  <span class="warning">The MSEL's Player files could not be loaded.</span>
+} @else if (loaded) {
+  <table class="file-table">
+    <thead>
+      <tr>
+        <th class="column-name">Name</th>
+        <th class="column-size">Size</th>
+        <th class="column-teams">Teams</th>
+        <th class="column-action">
+          <span class="cdk-visually-hidden">Actions</span>
+        </th>
+      </tr>
+    </thead>
+    <tbody>
+      @for (file of files; track file.id) {
+        <tr>
+          <td class="column-name">{{ file.name }}</td>
+          <td class="column-size">{{ sizeLabel(file.size) }}</td>
+          <td class="column-teams">
+            @if (canEdit()) {
+              <mat-form-field class="file-teams" subscriptSizing="dynamic">
+                <mat-label>Teams of {{ file.name }}</mat-label>
+                <mat-select
+                  multiple
+                  [value]="file.teamIds"
+                  [disabled]="busy"
+                  (selectionChange)="changeTeams(file, $event.value)"
+                >
+                  @for (team of mselTeams(); track team.id) {
+                    <mat-option [value]="team.id">{{
+                      team.shortName || team.name
+                    }}</mat-option>
+                  }
+                </mat-select>
+              </mat-form-field>
+            } @else {
+              {{ teamNames(file) }}
+            }
+          </td>
+          <td class="column-action">
+            <button
+              mat-icon-button
+              type="button"
+              (click)="download(file)"
+              title="Download {{ file.name }}"
+            >
+              <mat-icon class="mdi-18px" fontIcon="mdi-download" />
+            </button>
+            @if (canEdit()) {
+              <button
+                mat-icon-button
+                type="button"
+                (click)="rename(file)"
+                [disabled]="busy"
+                title="Rename {{ file.name }}"
+              >
+                <mat-icon class="mdi-18px" fontIcon="mdi-rename-outline" />
+              </button>
+              <button
+                mat-icon-button
+                type="button"
+                (click)="createApplication(file)"
+                [disabled]="busy"
+                title="Create a Player application showing {{ file.name }}"
+                matTooltip="Create a Player application that shows the file to its teams"
+              >
+                <mat-icon class="mdi-18px" fontIcon="mdi-application-outline" />
+              </button>
+              <button
+                mat-icon-button
+                type="button"
+                (click)="delete(file)"
+                [disabled]="busy"
+                title="Delete {{ file.name }}"
+              >
+                <mat-icon class="mdi-18px" fontIcon="mdi-trash-can-outline" />
+              </button>
+            }
+          </td>
+        </tr>
+      } @empty {
+        <tr>
+          <td class="empty" colspan="4">The MSEL has no Player files.</td>
+        </tr>
+      }
+    </tbody>
+  </table>
+}

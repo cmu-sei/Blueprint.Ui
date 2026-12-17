@@ -166,6 +166,22 @@ project root for license information or contact permission@sei.cmu.edu for full 
             </mat-select>
           </mat-cell>
         </ng-container>
+        <ng-container matColumnDef="playerRole">
+          <mat-header-cell *matHeaderCellDef>Player Role</mat-header-cell>
+          <mat-cell *matCellDef="let element">
+            <mat-select
+              [value]="element.playerTeamRoleName || ''"
+              (selectionChange)="setPlayerRole(element, $event.value)"
+              [disabled]="!canSetPlayerRole()"
+              aria-label="Player role of {{ getUserName(element.userId) }}"
+            >
+              <mat-option value="">-- None (the team's role) --</mat-option>
+              @for (role of playerRoleOptions(element); track role) {
+                <mat-option [value]="role">{{ role }}</mat-option>
+              }
+            </mat-select>
+          </mat-cell>
+        </ng-container>
         <ng-container matColumnDef="id">
           <mat-header-cell *matHeaderCellDef>&nbsp;</mat-header-cell>
           <mat-cell *matCellDef="let element">

@@ -1,0 +1,86 @@
+// Copyright 2026 Carnegie Mellon University. All Rights Reserved.
+// Released under a MIT (SEI)-style license. See LICENSE.md in the
+// project root for license information.
+
+:host {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.upload {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.upload-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.team-select {
+  width: 320px;
+}
+
+.staged {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+
+  li {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+}
+
+.size {
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.help {
+  color: var(--mat-sys-on-surface-variant);
+  margin: 0;
+}
+
+.warning {
+  color: var(--mat-sys-error);
+}
+
+.file-table {
+  width: 100%;
+  border-collapse: collapse;
+
+  th,
+  td {
+    text-align: left;
+    padding: 4px 8px;
+    border-bottom: 1px solid var(--mat-sys-outline-variant);
+  }
+
+  th {
+    font-weight: 500;
+  }
+}
+
+.column-size {
+  white-space: nowrap;
+  width: 90px;
+}
+
+.column-action {
+  white-space: nowrap;
+  width: 1%;
+}
+
+.file-teams {
+  width: 100%;
+  min-width: 220px;
+}
+
+.empty {
+  color: var(--mat-sys-on-surface-variant);
+}

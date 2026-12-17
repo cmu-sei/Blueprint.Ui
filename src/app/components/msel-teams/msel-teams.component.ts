@@ -32,6 +32,7 @@ import { MselQuery } from 'src/app/data/msel/msel.query';
 import { MatMenuTrigger, MatMenu, MatMenuItem } from '@angular/material/menu';
 import {
   CasterService,
+  PlayerService,
   CiteService,
   MselCasterExportService,
 } from 'src/app/generated/blueprint.api';
@@ -136,6 +137,7 @@ export class MselTeamsComponent implements OnDestroy, OnInit {
   private mselQuery = inject(MselQuery);
   private citeService = inject(CiteService);
   private casterService = inject(CasterService);
+  private playerService = inject(PlayerService);
   private mselCasterExportService = inject(MselCasterExportService);
   private unitDataService = inject(UnitDataService);
   private unitQuery = inject(UnitQuery);
@@ -179,6 +181,8 @@ export class MselTeamsComponent implements OnDestroy, OnInit {
     (row as Team).id === this.expandedElementId;
   // the template variables a team can be mapped to; null until loaded, or when the MSEL has no Caster directory
   casterTeamVariables: string[] = null;
+  // Player's team roles, which a team can be given in the view a push creates; null until loaded, or without Player
+  playerTeamRoles: string[] = null;
   // the ones the template gives no default, so the plan fails unless a team writes them or Caster supplies them
   requiredCasterTeamVariables: string[] = [];
   casterTeamVariablesError = '';
@@ -201,7 +205,12 @@ export class MselTeamsComponent implements OnDestroy, OnInit {
           Object.assign(this.msel, msel);
           this.applyFilter(this.filterString);
           this.loadCasterTeamVariables();
-        } else if (
+          this.loadPlayerTeamRoles();
+        } else if (msel && this.msel.usePlayer !== msel.usePlayer) {
+          this.msel.usePlayer = msel.usePlayer;
+          this.loadPlayerTeamRoles();
+        }
+        if (
           msel &&
           (this.msel.useCaster !== msel.useCaster ||
             this.msel.casterDirectoryId !== msel.casterDirectoryId)
@@ -305,6 +314,24 @@ export class MselTeamsComponent implements OnDestroy, OnInit {
 
   trackByFn(index, item) {
     return item.id;
+  }
+
+  loadPlayerTeamRoles() {
+    this.playerTeamRoles = null;
+    if (!this.msel.usePlayer) {
+      return;
+    }
+    const mselId = this.msel.id;
+    this.playerService.getPlayerTeamRoles().subscribe({
+      next: (roles) => {
+        if (this.msel.id === mselId && this.msel.usePlayer) {
+          this.playerTeamRoles = roles.map((r) => r.name).filter((n) => !!n);
+        }
+      },
+      // the dialog still shows a team's stored role
+      error: (error) =>
+        console.error('Failed to load Player team roles:', error),
+    });
   }
 
   loadCasterTeamVariables() {
@@ -539,6 +566,9 @@ export class MselTeamsComponent implements OnDestroy, OnInit {
         teamTypeList: this.teamTypeList,
         casterTeamVariables: this.casterTeamVariables,
         casterTeamVariableUsers: this.getTeamVariableUsers(team),
+        playerTeamRoles: this.msel.usePlayer
+          ? this.playerTeamRoles || []
+          : null,
       },
     });
     dialogRef.componentInstance.editComplete.subscribe((result) => {
