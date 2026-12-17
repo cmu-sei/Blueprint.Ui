@@ -145,6 +145,12 @@ app-player-file-list {
   flex-shrink: 0;
 }
 
+// The list scrolls its own frame when it fills a tab; here the tab scrolls, and a clipping frame would cut off the
+// shadow under its last panel, Team Application Order.
+app-player-application-list ::ng-deep .frame {
+  overflow: visible;
+}
+
 // spaced and indented as the application list's own panels are: 20px apart, with the content area's 8px gap
 .files-panel {
   flex: 0 0 auto;
