@@ -8,6 +8,18 @@
   min-height: 0;
 }
 
+// home-app defines this class for itself only, so the page fills the window here, as the Assessor and
+// Facilitator pages do; otherwise the event list grows with its rows and its table never scrolls
+.app-content-container {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  background-color: var(--mat-sys-background);
+  color: var(--mat-sys-on-background);
+  overflow: hidden;
+}
+
 .content-container {
   display: flex;
   flex-direction: row;
