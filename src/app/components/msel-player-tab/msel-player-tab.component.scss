@@ -137,3 +137,10 @@
 .copy-details .link-guid {
   justify-self: start;
 }
+
+// The lists fill a tab of their own; here they take their content's height, and the tab scrolls.
+app-player-application-list,
+app-player-file-list {
+  height: auto;
+  flex-shrink: 0;
+}
