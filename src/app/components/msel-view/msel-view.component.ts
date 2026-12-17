@@ -318,9 +318,11 @@ export class MselViewComponent implements OnDestroy, ScenarioEventView {
         this.moveList = moves.sort((a, b) =>
           +a.moveNumber < +b.moveNumber ? -1 : 1,
         );
+        // from every event, as the other views number them: on its own route the moves can arrive before the
+        // displayed list is built, and numbering that empty list left every row without a move or group
         this.moveAndGroupNumbers =
           this.scenarioEventDataService.getMoveAndGroupNumbers(
-            this.sortedScenarioEvents,
+            this.mselScenarioEvents ?? [],
             this.moveList,
           );
       });

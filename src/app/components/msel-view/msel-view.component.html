@@ -170,7 +170,7 @@ project root for license information or contact permission@sei.cmu.edu for full 
               @if (msel.showMoveOnExerciseView) {
                 <td>
                   <div class="constrainer" style="text-align: center">
-                    {{ moveAndGroupNumbers[item.id][0] }}
+                    {{ moveAndGroupNumbers[item.id]?.[0] }}
                   </div>
                 </td>
               }
@@ -178,7 +178,7 @@ project root for license information or contact permission@sei.cmu.edu for full 
               @if (msel.showGroupOnExerciseView) {
                 <td class="move-group">
                   <div class="constrainer" style="text-align: center">
-                    {{ moveAndGroupNumbers[item.id][1] }}
+                    {{ moveAndGroupNumbers[item.id]?.[1] }}
                   </div>
                 </td>
               }
