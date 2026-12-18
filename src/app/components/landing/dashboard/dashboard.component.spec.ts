@@ -118,7 +118,13 @@ async function renderDashboard(
   return { ...rendered, mselApi };
 }
 
+// A mission card is a link (an <a> without href while greyed out), found by its <h2> title.
 const card = (title: string) =>
+  screen
+    .queryByRole('heading', { level: 2, name: title })
+    ?.closest<HTMLElement>('.mission-card') ?? null;
+// A capability card above the grid is a button named by its text.
+const capabilityCard = (title: string) =>
   screen.queryByRole('button', { name: new RegExp(`^${title}`) });
 
 describe('DashboardComponent', () => {
@@ -175,6 +181,28 @@ describe('DashboardComponent', () => {
   });
 
   /**
+   * Verifies: each live card is a real link to its page, so middle-click, Ctrl+click and the context menu open it in
+   * a new tab, and Enter on it opens it.
+   * Interacts with: RouterLink, DashboardComponent template.
+   * Data: one MSEL to join, launch and build.
+   */
+  it('makes each live card a link to its page', async () => {
+    await renderDashboard({ join: [ALPHA], launch: [ALPHA], build: [ALPHA] });
+
+    for (const [title, href] of [
+      ['JOIN', '/join'],
+      ['LAUNCH', '/launch'],
+      ['BUILD', '/build'],
+    ]) {
+      const link = screen.getByRole('link', { name: new RegExp(`^${title}`) });
+      expect(link).toBe(card(title));
+      expect(link).toHaveAttribute('href', href);
+      expect(link).not.toHaveAttribute('aria-disabled', 'true');
+      expect(link).not.toHaveAttribute('tabindex');
+    }
+  });
+
+  /**
    * Verifies: once the current user is known the dashboard loads the user's MSELs and offers a card for each kind it has.
    * Interacts with: MselService.getMyJoinMsels / getMyLaunchMsels / getMyMsels (stubs), real CurrentUserStore through UserDataService.setCurrentUser.
    * Data: one MSEL of each kind; no system permission.
@@ -193,25 +221,30 @@ describe('DashboardComponent', () => {
   });
 
   /**
-   * Verifies: with CreateMsels the BUILD card is offered even with no MSEL to manage, and opens /build.
-   * Interacts with: real PermissionDataService (grants: CreateMsels), Router.navigate (spy).
+   * Verifies: with CreateMsels the BUILD card is offered even with no MSEL to manage, and is a link to /build.
+   * Interacts with: real PermissionDataService (grants: CreateMsels), RouterLink, Router.navigateByUrl (spy).
    * Data: no MSELs; CreateMsels.
    */
   it('offers BUILD with CreateMsels', async () => {
     await renderDashboard({ permissions: [SystemPermission.CreateMsels] });
     const navigate = vi
-      .spyOn(TestBed.inject(Router), 'navigate')
+      .spyOn(TestBed.inject(Router), 'navigateByUrl')
       .mockResolvedValue(true);
     const user = userEvent.setup();
+    const build = card('BUILD') as HTMLElement;
 
-    await user.click(card('BUILD') as HTMLElement);
+    expect(build.tagName).toBe('A');
+    expect(build).toHaveAttribute('href', '/build');
+    await user.click(build);
 
-    expect(navigate).toHaveBeenCalledWith(['build']);
+    expect(navigate).toHaveBeenCalledTimes(1);
+    expect(String(navigate.mock.calls[0][0])).toBe('/build');
     expect(screen.queryByText('NO ACCESS')).not.toBeInTheDocument();
   });
 
   /**
-   * Verifies: without CreateMsels and no MSELs the BUILD card still shows, greyed out with the reason, and opens nothing;
+   * Verifies: without CreateMsels and no MSELs the BUILD card still shows, greyed out with the reason, with no href so
+   * it opens nothing, not even in a new tab;
    * a user who can do nothing sees the three greyed cards and no extra NO ACCESS card.
    * Interacts with: real PermissionDataService (stubbed grants), DashboardComponent template.
    * Data: no MSELs; every permission but CreateMsels (near miss).
@@ -219,25 +252,29 @@ describe('DashboardComponent', () => {
   it('greys out BUILD without CreateMsels or an MSEL', async () => {
     await renderDashboard({ permissions: ALL_BUT_CREATE_MSELS });
     const navigate = vi
-      .spyOn(TestBed.inject(Router), 'navigate')
+      .spyOn(TestBed.inject(Router), 'navigateByUrl')
       .mockResolvedValue(true);
     const user = userEvent.setup();
     const build = card('BUILD') as HTMLElement;
 
     expect(build).toHaveClass('disabled-card');
     expect(build).toHaveAttribute('aria-disabled', 'true');
+    expect(build).not.toHaveAttribute('href');
+    // still reachable by keyboard and announced as a disabled link
+    expect(build).toHaveAttribute('role', 'link');
+    expect(build).toHaveAttribute('tabindex', '0');
     expect(
       within(build).getByText(
         'You have no events to build, and no permission to create one',
       ),
     ).toBeInTheDocument();
-    expect(
-      within(build).getByRole('button', { name: /Manage Events/ }),
-    ).toBeDisabled();
+    expect(within(build).getByText('Manage Events')).toBeInTheDocument();
     await user.click(build);
     expect(navigate).not.toHaveBeenCalled();
     expect(card('JOIN')).toHaveClass('disabled-card');
+    expect(card('JOIN')).not.toHaveAttribute('href');
     expect(card('ASSESS')).toHaveClass('disabled-card');
+    expect(card('ASSESS')).not.toHaveAttribute('href');
     expect(screen.queryByText('NO ACCESS')).not.toBeInTheDocument();
     expect(
       screen.queryByText(/No accessible resources found/),
@@ -339,7 +376,7 @@ describe('DashboardComponent', () => {
   });
   /**
    * Verifies: ASSESS counts the running events the user can assess, checking every role they hold, and opens /assess.
-   * Interacts with: MselService.getMyMsels (stub), real PermissionDataService (no grants), Router.navigate (spy).
+   * Interacts with: MselService.getMyMsels (stub), real PermissionDataService (no grants), RouterLink.
    * Data: Bravo deployed with Viewer + Evaluator rows; Charlie deployed with Viewer only (near miss on role).
    */
   it('counts the events the user can assess', async () => {
@@ -361,20 +398,16 @@ describe('DashboardComponent', () => {
         },
       ],
     });
-    const navigate = vi
-      .spyOn(TestBed.inject(Router), 'navigate')
-      .mockResolvedValue(true);
     const assess = card('ASSESS') as HTMLElement;
 
     expect(assess.querySelector('.metric-value')?.textContent).toBe('1');
-    await userEvent.setup().click(assess);
-    expect(navigate).toHaveBeenCalledWith(['assess']);
+    expect(assess).toHaveAttribute('href', '/assess');
   });
 
   /**
-   * Verifies: FACILITATE counts the running events whose Facilitator View the user can open, a read-only Editor's too, and opens
-   * /facilitate; an Evaluator's event does not count, and one not yet running only makes the card say so.
-   * Interacts with: MselService.getMyMsels (stub), canViewFacilitator, facilitatableMsels, Router.navigate (spy).
+   * Verifies: FACILITATE counts the running events whose Facilitator View the user can open, a read-only Editor's too, and links
+   * to /facilitate; an Evaluator's event does not count, and one not yet running only makes the card say so.
+   * Interacts with: MselService.getMyMsels (stub), canViewFacilitator, facilitatableMsels.
    * Data: Bravo deployed as Facilitator, Charlie deployed as Editor, Delta deployed as Evaluator (near miss on role), Echo approved
    * as Facilitator (near miss on status).
    */
@@ -399,14 +432,10 @@ describe('DashboardComponent', () => {
         event('msel-5', MselRole.Facilitator, MselItemStatus.Approved),
       ],
     });
-    const navigate = vi
-      .spyOn(TestBed.inject(Router), 'navigate')
-      .mockResolvedValue(true);
     const facilitate = card('FACILITATE');
 
     expect(facilitate.querySelector('.metric-value')?.textContent).toBe('2');
-    await userEvent.setup().click(facilitate);
-    expect(navigate).toHaveBeenCalledWith(['facilitate']);
+    expect(facilitate).toHaveAttribute('href', '/facilitate');
   });
 
   /**
@@ -430,6 +459,7 @@ describe('DashboardComponent', () => {
     const facilitate = card('FACILITATE');
 
     expect(facilitate).toHaveClass('disabled-card');
+    expect(facilitate).not.toHaveAttribute('href');
     expect(
       within(facilitate).getByText('No running events available to facilitate'),
     ).toBeInTheDocument();
@@ -451,7 +481,7 @@ describe('DashboardComponent', () => {
       'Collaborative Planning',
       'Hands-On and Tabletop Exercises',
     ]);
-    expect(card('Competency-Based Assessment')).toHaveTextContent(
+    expect(capabilityCard('Competency-Based Assessment')).toHaveTextContent(
       'See how each team performs against the work roles and skills the exercise is meant to build',
     );
     const allText = CAPABILITY_CARDS.map((c) =>
@@ -477,7 +507,9 @@ describe('DashboardComponent', () => {
     await renderDashboard();
     const user = userEvent.setup();
 
-    await user.click(card('Competency-Based Assessment') as HTMLElement);
+    await user.click(
+      capabilityCard('Competency-Based Assessment') as HTMLElement,
+    );
 
     const dialog = within(await screen.findByRole('dialog'));
     expect(dialog.getByText('Competency-Based Assessment')).toBeInTheDocument();
@@ -497,7 +529,7 @@ describe('DashboardComponent', () => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument(),
     );
 
-    (card('Hands-On and Tabletop Exercises') as HTMLElement).focus();
+    (capabilityCard('Hands-On and Tabletop Exercises') as HTMLElement).focus();
     await user.keyboard('{Enter}');
     const delivery = within(await screen.findByRole('dialog'));
     expect(
