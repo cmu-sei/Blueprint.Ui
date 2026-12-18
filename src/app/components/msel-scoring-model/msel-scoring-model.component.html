@@ -4,12 +4,13 @@ Released under a MIT (SEI)-style license. See LICENSE.md in the
 project root for license information.
 -->
 <div class="authored">
-  @if (canEdit()) {
+  @if (canEdit() && !saved) {
     <div class="authored-start">
       <!-- the hint grows the field, so a long description pushes the summary down instead of running over it -->
       <mat-form-field class="start-from" subscriptSizing="dynamic">
-        <mat-label>{{ saved ? 'Replace With' : 'Start From' }}</mat-label>
+        <mat-label>Start From</mat-label>
         <mat-select [(ngModel)]="startFrom">
+          <mat-option value="">-- None --</mat-option>
           @for (preset of presets; track preset.preset) {
             <mat-option [value]="'preset:' + preset.preset">{{
               preset.label
@@ -34,7 +35,7 @@ project root for license information.
         [disabled]="!startFrom || isBusy"
         (click)="create()"
       >
-        {{ saved ? 'Replace Scoring Model' : 'Create Scoring Model' }}
+        Create Scoring Model
       </button>
     </div>
   }

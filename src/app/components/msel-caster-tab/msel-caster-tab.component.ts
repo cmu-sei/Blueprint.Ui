@@ -2,10 +2,17 @@
 // Released under a MIT (SEI)-style license. See LICENSE.md in the
 // project root for license information.
 
-import { Component, OnDestroy, OnInit, inject, input } from '@angular/core';
-import { DatePipe } from '@angular/common';
+import {
+  Component,
+  OnDestroy,
+  OnInit,
+  inject,
+  input,
+  viewChild,
+} from '@angular/core';
+import { DatePipe, NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { MatButton, MatIconButton } from '@angular/material/button';
+import { MatButton } from '@angular/material/button';
 import {
   MatAccordion,
   MatExpansionPanel,
@@ -15,7 +22,8 @@ import {
   MatExpansionPanelTitle,
 } from '@angular/material/expansion';
 import { MatIcon } from '@angular/material/icon';
-import { MatFormField, MatLabel } from '@angular/material/input';
+import { MatFormField, MatHint, MatLabel } from '@angular/material/input';
+import { MatRadioButton, MatRadioGroup } from '@angular/material/radio';
 import { MatOption, MatSelect } from '@angular/material/select';
 import { MatTooltip } from '@angular/material/tooltip';
 import { Observable, Subject, Subscription } from 'rxjs';
@@ -50,16 +58,21 @@ export interface CasterCopyFile {
   content: string;
 }
 
+export type CasterTopologySource = 'link' | 'store';
+
 /**
- * The Caster tab of a MSEL that uses Caster: the Caster directory the push deploys, and the copy of it the MSEL
- * carries to another Caster. Downloading the MSEL's JSON file refreshes the copy from the linked directory; a push
- * with no directory imports the copy as a new Caster project. Both are locked while the integrations are deployed.
+ * The Caster tab of a MSEL that uses Caster, which links a Caster directory or stores a copy of one in Blueprint, as
+ * the Scoring Model tab links a CITE scoring model or stores one. Linked, the push deploys the directory, and
+ * downloading the MSEL's JSON file refreshes a copy of it for the file to carry. Stored, the copy is the MSEL's own,
+ * and a push imports it as a new Caster project. Going back to a link deletes the copy. Both are locked while the
+ * integrations are deployed.
  */
 @Component({
   selector: 'app-msel-caster-tab',
   templateUrl: './msel-caster-tab.component.html',
   styleUrls: ['./msel-caster-tab.component.scss'],
   imports: [
+    NgTemplateOutlet,
     DatePipe,
     FormsModule,
     MatAccordion,
@@ -70,10 +83,12 @@ export interface CasterCopyFile {
     MatExpansionPanelHeader,
     MatExpansionPanelTitle,
     MatFormField,
+    MatHint,
     MatIcon,
-    MatIconButton,
     MatLabel,
     MatOption,
+    MatRadioButton,
+    MatRadioGroup,
     MatSelect,
     MatTooltip,
   ],
@@ -89,6 +104,7 @@ export class MselCasterTabComponent implements OnInit, OnDestroy {
   private errorService = inject(ErrorService);
 
   readonly loggedInUserId = input<string>(undefined);
+  readonly sourceGroup = viewChild(MatRadioGroup);
 
   msel = new MselPlus();
   // the directory chosen and not yet saved
@@ -103,7 +119,16 @@ export class MselCasterTabComponent implements OnInit, OnDestroy {
   // the first read of the copy, cancelled once a store, delete or relink has settled it, so a late answer
   // cannot put back what was there before
   private copyRead?: Subscription;
+  // the linked directory as Caster has it now, read for show and never stored
+  linked: MselCasterExport | null = null;
+  linkedError = '';
+  private linkedRead?: Subscription;
   busy = false;
+  source: CasterTopologySource = 'link';
+  // the planner chose the source, so what loads later does not choose it for them
+  private sourceChosen = false;
+  // the directory to store a copy of
+  startFrom = '';
   private unsubscribe$ = new Subject();
 
   constructor() {
@@ -122,10 +147,25 @@ export class MselCasterTabComponent implements OnInit, OnDestroy {
           this.casterDirectoryId = msel.casterDirectoryId ?? null;
           this.isChanged = false;
         }
+        if (isNewMsel || directoryChanged) {
+          this.sourceChosen = false;
+          this.chooseSource();
+        }
         if (isNewMsel) {
           this.loadCopy(msel.id);
         }
+        if (isNewMsel || directoryChanged) {
+          this.loadLinked(msel.id);
+        }
       });
+  }
+
+  // a linked directory is the link; everything else, a new MSEL included, is stored in Blueprint
+  private chooseSource() {
+    if (this.sourceChosen || !this.msel.id) {
+      return;
+    }
+    this.source = this.msel.casterDirectoryId ? 'link' : 'store';
   }
 
   ngOnInit() {
@@ -171,6 +211,7 @@ export class MselCasterTabComponent implements OnInit, OnDestroy {
           }
           this.copy = copy || null;
           this.copyLoaded = true;
+          this.chooseSource();
         },
         error: (error) => {
           console.error(
@@ -179,6 +220,35 @@ export class MselCasterTabComponent implements OnInit, OnDestroy {
           );
           if (this.msel.id === mselId) {
             this.copyError = true;
+          }
+        },
+      });
+  }
+
+  private loadLinked(mselId: string) {
+    this.linked = null;
+    this.linkedError = '';
+    this.linkedRead?.unsubscribe();
+    if (!this.msel.casterDirectoryId) {
+      return;
+    }
+    this.linkedRead = this.mselCasterExportService
+      .getMselCasterDirectory(mselId)
+      .pipe(takeUntil(this.unsubscribe$))
+      .subscribe({
+        next: (linked) => {
+          if (this.msel.id === mselId) {
+            this.linked = linked || null;
+          }
+        },
+        error: (error) => {
+          console.error('Failed to read the linked Caster directory:', error);
+          if (this.msel.id === mselId) {
+            const detail = error?.error?.detail ?? error?.error?.title;
+            this.linkedError =
+              typeof detail === 'string' && detail
+                ? detail
+                : 'The linked directory could not be read from Caster.';
           }
         },
       });
@@ -233,16 +303,16 @@ export class MselCasterTabComponent implements OnInit, OnDestroy {
   }
 
   // the API leaves out file contents for contributors who may not change the copy
-  contentsIncluded(): boolean {
-    return !!this.copy?.contentsIncluded;
+  contentsIncluded(export_: MselCasterExport | null = this.copy): boolean {
+    return !!export_?.contentsIncluded;
   }
 
   // the copy's files, from the project's root down: those shared from above, then the exported directory's own
-  copyFiles(): CasterCopyFile[] {
-    if (!this.copy) {
+  copyFiles(export_: MselCasterExport | null = this.copy): CasterCopyFile[] {
+    if (!export_) {
       return [];
     }
-    const directories = [...(this.copy.directories || [])].sort(
+    const directories = [...(export_.directories || [])].sort(
       (a, b) => Number(a.level) - Number(b.level),
     );
     const exported = directories[directories.length - 1];
@@ -255,7 +325,7 @@ export class MselCasterTabComponent implements OnInit, OnDestroy {
         content: f.content ?? '',
       })),
     );
-    const own: CasterCopyFile[] = (this.copy.entries || []).map((e) => ({
+    const own: CasterCopyFile[] = (export_.entries || []).map((e) => ({
       path: `${exported?.name ?? ''}/${e.path}`,
       note: e.workspace ? `workspace ${e.workspace}` : '',
       content: e.content ?? '',
@@ -271,16 +341,22 @@ export class MselCasterTabComponent implements OnInit, OnDestroy {
 
   // what a push does with the MSEL's Caster settings as they are now
   pushPlan(): string {
+    if (this.msel.casterDirectoryId && this.source === 'store') {
+      return 'The MSEL still links its Caster directory, so the push deploys it until a copy is stored here.';
+    }
     if (this.msel.casterDirectoryId) {
       return 'The push creates a workspace in the linked directory.';
     }
+    if (this.source === 'link') {
+      return 'Link a Caster directory for the push to deploy, or store a copy of one in Blueprint.';
+    }
     if (this.copy && this.msel.isTemplate) {
-      return 'No directory is linked. Import the copy into Caster before this template can be launched: a launch deploys the linked directory and never imports a copy.';
+      return "A template's launches deploy a linked directory and never import a copy, so this template cannot be launched until it links one.";
     }
     if (this.copy) {
-      return "No directory is linked, so the push imports the copy into Caster as a new project, as you, links the MSEL to it, and creates a workspace there. You need Caster's Create Projects permission. To see first what the import changes to fit Caster, such as a renamed directory, use Import into Caster before pushing.";
+      return "The push imports the copy into Caster as a new project, as you, links the MSEL to it, and creates a workspace there. You need Caster's Create Projects permission.";
     }
-    return 'Link a Caster directory, or upload a MSEL file that carries a copy of one, before pushing.';
+    return 'Store a copy of a Caster directory, or upload a MSEL file that carries one, before pushing.';
   }
 
   saveChanges() {
@@ -335,6 +411,40 @@ export class MselCasterTabComponent implements OnInit, OnDestroy {
     });
   }
 
+  // the choice differs from the link: a directory other than the linked one, or None while one is linked
+  canLink(): boolean {
+    return (
+      !this.busy &&
+      (this.copyLoaded || this.copyError) &&
+      (this.casterDirectoryId ?? null) !== (this.msel.casterDirectoryId ?? null)
+    );
+  }
+
+  // None is chosen while a directory is linked, so the button clears the link
+  unlinking(): boolean {
+    return !this.casterDirectoryId && !!this.msel.casterDirectoryId;
+  }
+
+  private unlink() {
+    const update: Msel = {
+      ...(this.mselQuery.getActive() as MselPlus),
+      casterDirectoryId: null,
+    };
+    this.busy = true;
+    this.mselDataService.updateMsel(update).subscribe({
+      next: () => (this.busy = false),
+      error: (err) => {
+        this.busy = false;
+        this.source = 'link';
+        const group = this.sourceGroup();
+        if (group) {
+          group.value = 'link';
+        }
+        this.errorService.handleError(err);
+      },
+    });
+  }
+
   cancelChanges() {
     this.isChanged = false;
     this.casterDirectoryId = this.msel.casterDirectoryId ?? null;
@@ -344,106 +454,44 @@ export class MselCasterTabComponent implements OnInit, OnDestroy {
     return this.isChanged;
   }
 
-  captureCopy() {
-    const replace = !!this.copy;
-    if (!replace) {
-      this.doCapture();
+  onSourceChange(source: CasterTopologySource) {
+    this.sourceChosen = true;
+    if (source === 'store') {
+      // storing in Blueprint ends the link at once, and a directory chosen and not linked is dropped; a copy the
+      // linked directory left (a MSEL file download stores one) stays, and is the stored copy
+      this.cancelChanges();
+      // Start From offers the directory that was linked, to copy it in
+      const linkedId = this.msel.casterDirectoryId;
+      this.startFrom = this.directoryList.some((d) => d.id === linkedId)
+        ? linkedId
+        : '';
+      this.source = 'store';
+      if (this.msel.casterDirectoryId) {
+        this.unlink();
+      }
       return;
     }
+    // a copy that could not be read may exist, so it is asked about too
+    if (!this.copy && !this.copyError) {
+      this.source = 'link';
+      return;
+    }
+    // linking a directory replaces the copy stored here, which is deleted; the directory list shows behind the dialog,
+    // since the directory is chosen after it closes
+    this.source = 'link';
     this.dialogService
       .confirm({
-        title: 'Store a New Copy',
-        message: `Copy the linked Caster directory now, replacing the copy taken ${this.copyTaken()}?`,
-        confirmText: 'Replace',
-        cancelText: 'Cancel',
-      })
-      .afterClosed()
-      .subscribe((confirmed) => confirmed && this.doCapture());
-  }
-
-  private doCapture() {
-    const mselId = this.msel.id;
-    this.busy = true;
-    this.mselCasterExportService.captureMselCasterExport(mselId).subscribe({
-      next: (copy) => {
-        this.busy = false;
-        if (this.msel.id !== mselId) {
-          return;
-        }
-        this.copyKnown(copy);
-        if (copy.warnings?.length) {
-          this.showMessage(
-            'Copy Stored With Warnings',
-            copy.warnings.join('\n'),
-          );
-        }
-      },
-      error: (err) => {
-        this.busy = false;
-        this.errorService.handleError(err);
-      },
-    });
-  }
-
-  importCopy() {
-    this.dialogService
-      .confirm({
-        title: 'Import into Caster',
-        message: `Create a new Caster project named "${this.copy?.projectName}" from the copy, and link the MSEL to its directory "${this.copyPath()}"? You need Caster's Create Projects permission.`,
-        confirmText: 'Import',
-        cancelText: 'Cancel',
-      })
-      .afterClosed()
-      .subscribe((confirmed) => {
-        if (!confirmed) {
-          return;
-        }
-        this.busy = true;
-        this.mselCasterExportService
-          .importMselCasterExport(this.msel.id)
-          .subscribe({
-            next: (result) => {
-              this.busy = false;
-              // the new directory is not in the list loaded before it existed
-              this.loadDirectories();
-              if (result.msel) {
-                this.mselDataService.setAsDates(result.msel);
-                this.mselDataService.updateStore(result.msel);
-              }
-              // what the import changed to fit Caster, and any file Caster held back
-              const notes = [...(result.warnings ?? [])];
-              if (result.lockedFiles?.length) {
-                notes.push(
-                  `Caster did not import these locked files: ${result.lockedFiles.join(', ')}.`,
-                );
-              }
-              if (notes.length) {
-                // the dialog shows its message as one paragraph, so the notes are sentences joined by spaces
-                this.showMessage('Imported With Changes', notes.join(' '));
-              }
-            },
-            error: (err) => {
-              this.busy = false;
-              this.errorService.handleError(err);
-            },
-          });
-      });
-  }
-
-  deleteCopy() {
-    const linked = !!this.msel.casterDirectoryId;
-    this.dialogService
-      .confirm({
-        title: 'Delete the Copy',
-        message: linked
-          ? 'Delete the stored copy of the Caster directory? Downloading the MSEL file takes a new one from the linked directory.'
-          : 'Delete the stored copy of the Caster directory? No directory is linked, so the MSEL has no topology to push until one is.',
+        title: 'Link to Caster',
+        message: this.copy
+          ? `Linking a Caster directory deletes the stored copy of "${this.copyPath()}" from ${this.copy.projectName}. Delete it?`
+          : 'The stored copy of a Caster directory could not be read. Linking a Caster directory deletes any stored copy. Delete it?',
         confirmText: 'Delete',
         cancelText: 'Cancel',
       })
       .afterClosed()
       .subscribe((confirmed) => {
         if (!confirmed) {
+          this.keepStoreSource();
           return;
         }
         const mselId = this.msel.id;
@@ -457,9 +505,55 @@ export class MselCasterTabComponent implements OnInit, OnDestroy {
           },
           error: (err) => {
             this.busy = false;
+            this.keepStoreSource();
             this.errorService.handleError(err);
           },
         });
+      });
+  }
+
+  // back to the stored copy; the radio group is set as well, since it moved to the link itself when it was clicked
+  private keepStoreSource() {
+    this.source = 'store';
+    const group = this.sourceGroup();
+    if (group) {
+      group.value = 'store';
+    }
+  }
+
+  create() {
+    if (this.startFrom && !this.copy) {
+      this.doCapture(this.startFrom);
+    }
+  }
+
+  // the API copies the directory and unlinks the MSEL's, so the copy is the MSEL's own
+  private doCapture(directoryId: string) {
+    const mselId = this.msel.id;
+    this.busy = true;
+    this.mselCasterExportService
+      .captureMselCasterExport(mselId, directoryId)
+      .subscribe({
+        next: (copy) => {
+          this.busy = false;
+          if (this.msel.id !== mselId) {
+            return;
+          }
+          this.startFrom = '';
+          this.copyKnown(copy);
+          // the MSEL, which no longer links a directory
+          this.mselDataService.loadById(mselId);
+          if (copy.warnings?.length) {
+            this.showMessage(
+              'Copy Stored With Warnings',
+              copy.warnings.join('\n'),
+            );
+          }
+        },
+        error: (err) => {
+          this.busy = false;
+          this.errorService.handleError(err);
+        },
       });
   }
 

@@ -2133,7 +2133,10 @@ describe('MselInfoComponent', () => {
 
       expect(screen.getByText('not set')).toBeInTheDocument();
       expect(
-        screen.queryByRole('radio', { name: 'Link a CITE scoring model' }),
+        screen.queryByRole('radio', { name: 'Link to CITE' }),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole('radio', { name: 'Store in Blueprint' }),
       ).not.toBeInTheDocument();
       expect(
         screen.queryByRole('button', { name: /Scoring Model$/ }),

@@ -1,0 +1,51 @@
+<!--
+Copyright 2026 Carnegie Mellon University. All Rights Reserved.
+Released under a MIT (SEI)-style license. See LICENSE.md in the
+project root for license information.
+-->
+<h2 mat-dialog-title>Link to Player</h2>
+
+<form [formGroup]="form" (ngSubmit)="confirm()">
+  <mat-dialog-content>
+    <p>
+      A linked Player view template replaces the view stored in Blueprint.
+      Choose what to delete; anything left unchecked stays in the MSEL. Then
+      choose the template to link.
+    </p>
+    <div class="choices" role="group" aria-label="What to delete">
+      <mat-checkbox formControlName="applications"
+        >Player Applications ({{ data.applicationCount }})</mat-checkbox
+      >
+      <mat-checkbox formControlName="files"
+        >Player Files ({{ data.fileCount }})</mat-checkbox
+      >
+      <mat-checkbox formControlName="teams"
+        >Teams, with their Player roles and members ({{
+          data.teamCount
+        }})</mat-checkbox
+      >
+      @if (!data.canDeleteTeams) {
+        <p class="hint">
+          Only the MSEL's owner, or a user who can edit all MSELs, can delete
+          its teams.
+        </p>
+      }
+    </div>
+    @if (form.controls.teams.value) {
+      <p class="warning">
+        Deleting the teams also deletes everything the MSEL gives them, such as
+        their cards, CITE actions and duties, invitations, competencies,
+        networks and host links.
+      </p>
+    }
+  </mat-dialog-content>
+
+  <mat-dialog-actions align="end">
+    <button matButton="outlined" type="button" (click)="cancel()">
+      Cancel
+    </button>
+    <button matButton="filled" type="submit" cdkFocusInitial>
+      {{ deletesAny() ? 'Delete' : 'Continue' }}
+    </button>
+  </mat-dialog-actions>
+</form>

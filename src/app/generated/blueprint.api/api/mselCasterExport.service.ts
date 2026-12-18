@@ -48,18 +48,23 @@ export class MselCasterExportService extends BaseService {
 
     /**
      * Copies a Msel\&#39;s Caster directory into the Msel
-     * Exports the Msel\&#39;s linked Caster directory, and the directories above it, as the caller, and stores the copy in place of any the Msel had. The caller must be able to view the directory and its project in Caster. Open to EditMsels, the Msel\&#39;s owner and its editors. Not while the Msel is pushed.
+     * Exports a Caster directory, and the directories above it, as the caller, and stores the copy in place of any the Msel had. Given a directory, it copies that one and unlinks the Msel\&#39;s, so the Msel stores its topology in Blueprint and its push imports the copy into Caster. Without one, it copies the linked directory, which stays linked. The caller must be able to view the directory and its project in Caster. Open to EditMsels, the Msel\&#39;s owner and its editors. Not while the Msel is pushed.
      * @param id The id of the Msel
+     * @param directoryId The Caster directory to store in the Msel, in place of its link
      * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
      * @param reportProgress flag to report request and response progress.
      */
-    public captureMselCasterExport(id: string, observe?: 'body', reportProgress?: boolean, options?: {httpHeaderAccept?: 'text/plain' | 'application/json' | 'text/json', context?: HttpContext, transferCache?: boolean}): Observable<MselCasterExport>;
-    public captureMselCasterExport(id: string, observe?: 'response', reportProgress?: boolean, options?: {httpHeaderAccept?: 'text/plain' | 'application/json' | 'text/json', context?: HttpContext, transferCache?: boolean}): Observable<HttpResponse<MselCasterExport>>;
-    public captureMselCasterExport(id: string, observe?: 'events', reportProgress?: boolean, options?: {httpHeaderAccept?: 'text/plain' | 'application/json' | 'text/json', context?: HttpContext, transferCache?: boolean}): Observable<HttpEvent<MselCasterExport>>;
-    public captureMselCasterExport(id: string, observe: any = 'body', reportProgress: boolean = false, options?: {httpHeaderAccept?: 'text/plain' | 'application/json' | 'text/json', context?: HttpContext, transferCache?: boolean}): Observable<any> {
+    public captureMselCasterExport(id: string, directoryId?: string, observe?: 'body', reportProgress?: boolean, options?: {httpHeaderAccept?: 'text/plain' | 'application/json' | 'text/json', context?: HttpContext, transferCache?: boolean}): Observable<MselCasterExport>;
+    public captureMselCasterExport(id: string, directoryId?: string, observe?: 'response', reportProgress?: boolean, options?: {httpHeaderAccept?: 'text/plain' | 'application/json' | 'text/json', context?: HttpContext, transferCache?: boolean}): Observable<HttpResponse<MselCasterExport>>;
+    public captureMselCasterExport(id: string, directoryId?: string, observe?: 'events', reportProgress?: boolean, options?: {httpHeaderAccept?: 'text/plain' | 'application/json' | 'text/json', context?: HttpContext, transferCache?: boolean}): Observable<HttpEvent<MselCasterExport>>;
+    public captureMselCasterExport(id: string, directoryId?: string, observe: any = 'body', reportProgress: boolean = false, options?: {httpHeaderAccept?: 'text/plain' | 'application/json' | 'text/json', context?: HttpContext, transferCache?: boolean}): Observable<any> {
         if (id === null || id === undefined) {
             throw new Error('Required parameter id was null or undefined when calling captureMselCasterExport.');
         }
+
+        let localVarQueryParameters = new HttpParams({encoder: this.encoder});
+        localVarQueryParameters = this.addToHttpParams(localVarQueryParameters,
+          <any>directoryId, 'directoryId');
 
         let localVarHeaders = this.defaultHeaders;
 
@@ -96,6 +101,7 @@ export class MselCasterExportService extends BaseService {
         return this.httpClient.request<MselCasterExport>('post', `${basePath}${localVarPath}`,
             {
                 context: localVarHttpContext,
+                params: localVarQueryParameters,
                 responseType: <any>responseType_,
                 ...(withCredentials ? { withCredentials } : {}),
                 headers: localVarHeaders,
@@ -152,6 +158,66 @@ export class MselCasterExportService extends BaseService {
         let localVarPath = `/api/msels/${this.configuration.encodeParam({name: "id", value: id, in: "path", style: "simple", explode: false, dataType: "string", dataFormat: "uuid"})}/caster/export`;
         const { basePath, withCredentials } = this.configuration;
         return this.httpClient.request<any>('delete', `${basePath}${localVarPath}`,
+            {
+                context: localVarHttpContext,
+                responseType: <any>responseType_,
+                ...(withCredentials ? { withCredentials } : {}),
+                headers: localVarHeaders,
+                observe: observe,
+                transferCache: localVarTransferCache,
+                reportProgress: reportProgress
+            }
+        );
+    }
+
+    /**
+     * Gets the Caster directory a Msel links, as Caster has it now
+     * Reads the linked directory from Caster as the caller, in the shape of the copy a Msel carries: the project, the directories from the project\&#39;s root down to it with their shared files, and the directory\&#39;s own contents. Nothing is stored. A Msel that links no directory answers 204. The caller must be able to view the directory and its project in Caster. File contents are included only for EditMsels, the Msel\&#39;s owner and its editors, since a workspace\&#39;s files can hold credentials; other contributors get the paths alone.
+     * @param id The id of the Msel
+     * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+     * @param reportProgress flag to report request and response progress.
+     */
+    public getMselCasterDirectory(id: string, observe?: 'body', reportProgress?: boolean, options?: {httpHeaderAccept?: 'text/plain' | 'application/json' | 'text/json', context?: HttpContext, transferCache?: boolean}): Observable<MselCasterExport>;
+    public getMselCasterDirectory(id: string, observe?: 'response', reportProgress?: boolean, options?: {httpHeaderAccept?: 'text/plain' | 'application/json' | 'text/json', context?: HttpContext, transferCache?: boolean}): Observable<HttpResponse<MselCasterExport>>;
+    public getMselCasterDirectory(id: string, observe?: 'events', reportProgress?: boolean, options?: {httpHeaderAccept?: 'text/plain' | 'application/json' | 'text/json', context?: HttpContext, transferCache?: boolean}): Observable<HttpEvent<MselCasterExport>>;
+    public getMselCasterDirectory(id: string, observe: any = 'body', reportProgress: boolean = false, options?: {httpHeaderAccept?: 'text/plain' | 'application/json' | 'text/json', context?: HttpContext, transferCache?: boolean}): Observable<any> {
+        if (id === null || id === undefined) {
+            throw new Error('Required parameter id was null or undefined when calling getMselCasterDirectory.');
+        }
+
+        let localVarHeaders = this.defaultHeaders;
+
+        // authentication (oauth2) required
+        localVarHeaders = this.configuration.addCredentialToHeaders('oauth2', 'Authorization', localVarHeaders, 'Bearer ');
+
+        const localVarHttpHeaderAcceptSelected: string | undefined = options?.httpHeaderAccept ?? this.configuration.selectHeaderAccept([
+            'text/plain',
+            'application/json',
+            'text/json'
+        ]);
+        if (localVarHttpHeaderAcceptSelected !== undefined) {
+            localVarHeaders = localVarHeaders.set('Accept', localVarHttpHeaderAcceptSelected);
+        }
+
+        const localVarHttpContext: HttpContext = options?.context ?? new HttpContext();
+
+        const localVarTransferCache: boolean = options?.transferCache ?? true;
+
+
+        let responseType_: 'text' | 'json' | 'blob' = 'json';
+        if (localVarHttpHeaderAcceptSelected) {
+            if (localVarHttpHeaderAcceptSelected.startsWith('text')) {
+                responseType_ = 'text';
+            } else if (this.configuration.isJsonMime(localVarHttpHeaderAcceptSelected)) {
+                responseType_ = 'json';
+            } else {
+                responseType_ = 'blob';
+            }
+        }
+
+        let localVarPath = `/api/msels/${this.configuration.encodeParam({name: "id", value: id, in: "path", style: "simple", explode: false, dataType: "string", dataFormat: "uuid"})}/caster/directory`;
+        const { basePath, withCredentials } = this.configuration;
+        return this.httpClient.request<MselCasterExport>('get', `${basePath}${localVarPath}`,
             {
                 context: localVarHttpContext,
                 responseType: <any>responseType_,

@@ -12,202 +12,317 @@ project root for license information.
     />
   </div>
   <span class="toolbar-title">Player</span>
-  @if (canEditTemplate()) {
-    <span class="edit-buttons-span">
-      <button
-        mat-icon-button
-        (click)="saveChanges()"
-        style="outline: none"
-        title="Save Changes"
-        [disabled]="!isChanged || busy"
-      >
-        <mat-icon
-          class="mdi-24px self-center"
-          fontIcon="mdi-content-save-outline"
-        />
-      </button>
-      <button
-        mat-icon-button
-        (click)="cancelChanges()"
-        style="outline: none"
-        title="Cancel Changes"
-        [disabled]="!isChanged || busy"
-      >
-        <mat-icon
-          class="mdi-24px self-center"
-          fontIcon="mdi-close-circle-outline"
-        />
-      </button>
-    </span>
-    @if (isChanged) {
-      <mat-label class="change-span">Changes have not been saved!</mat-label>
-    }
-  }
 </div>
 <div class="content-area">
   @if (msel.id) {
     <p class="help">
-      The push builds the MSEL's Player view by cloning a Player view template,
-      or from the MSEL's own teams, applications and files when none is
-      selected.
+      The push builds the MSEL's Player view by cloning a view template linked
+      in Player, or from the teams, applications and files stored in Blueprint.
       @if (integrationsLocked()) {
         They are locked while the integrations are deployed; Remove Integrations
         on the Config tab unlocks them.
       }
     </p>
 
-    <h3 class="section-title">View Template</h3>
-    <div class="link-row">
-      @if (canEditTemplate()) {
-        <mat-form-field class="link-select" subscriptSizing="dynamic">
-          <mat-label>View Template</mat-label>
-          <mat-select
-            [(ngModel)]="templateId"
-            (selectionChange)="isChanged = true"
-            [disabled]="busy"
+    <mat-radio-group
+      class="source-group"
+      aria-label="Player view source"
+      [value]="source"
+      [disabled]="!canStore() || busy"
+      (change)="onSourceChange($event.value)"
+    >
+      <mat-radio-button
+        value="link"
+        matTooltip="Clone a view template that already exists in Player and is maintained there."
+        >Link to Player</mat-radio-button
+      >
+      <mat-radio-button
+        value="store"
+        matTooltip="Keep the view's applications and files here with the MSEL; Blueprint creates the view in Player when the integrations are pushed."
+        >Store in Blueprint</mat-radio-button
+      >
+    </mat-radio-group>
+
+    @if (source === 'link') {
+      <div class="link-row">
+        @if (canEditTemplate()) {
+          <mat-form-field class="link-select" subscriptSizing="dynamic">
+            <mat-label>View Template</mat-label>
+            <mat-select
+              [(ngModel)]="templateId"
+              (selectionChange)="isChanged = true"
+              [disabled]="busy"
+            >
+              <mat-option [value]="null">-- None --</mat-option>
+              @if (unlistedTemplateId()) {
+                <mat-option [value]="unlistedTemplateId()"
+                  >{{
+                    msel.playerViewTemplateName || unlistedTemplateId()
+                  }}
+                  (not listed by Player)</mat-option
+                >
+              }
+              @for (template of templateList; track template.id) {
+                <mat-option [value]="template.id">{{
+                  template.name
+                }}</mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+          <button
+            mat-stroked-button
+            [disabled]="!canLink()"
+            (click)="saveChanges()"
           >
-            <mat-option [value]="null">-- None --</mat-option>
-            @if (unlistedTemplateId()) {
-              <mat-option [value]="unlistedTemplateId()"
-                >{{ msel.playerViewTemplateName || unlistedTemplateId() }} (not
-                listed by Player)</mat-option
-              >
-            }
-            @for (template of templateList; track template.id) {
-              <mat-option [value]="template.id">{{ template.name }}</mat-option>
-            }
-          </mat-select>
-        </mat-form-field>
-      } @else if (msel.playerViewTemplateId) {
-        <span class="link-label">View Template:</span>
-        <span class="link-name">{{ linkedTemplateName() }}</span>
-      } @else {
-        <span class="link-none">No view template is linked.</span>
+            {{ unlinking() ? 'Unlink' : 'Link' }}
+          </button>
+        } @else if (msel.playerViewTemplateId) {
+          <span class="link-label">View Template:</span>
+          <span class="link-name">{{ linkedTemplateName() }}</span>
+        } @else {
+          <span class="link-none">No view template is linked.</span>
+        }
+        @if (linkedTemplateUrl() && !isChanged) {
+          <a
+            [href]="linkedTemplateUrl()"
+            target="_blank"
+            class="link-open"
+            title="Open view template in Player"
+          >
+            <mat-icon class="mdi-18px" fontIcon="mdi-open-in-new" />
+          </a>
+        }
+      </div>
+    } @else {
+      @if (canStore() && !hasStored) {
+        <div class="start-row">
+          <!-- the hint grows the field, so the button keeps to the field's top -->
+          <mat-form-field class="start-from" subscriptSizing="dynamic">
+            <mat-label>Start From</mat-label>
+            <mat-select [(ngModel)]="startFrom" [disabled]="busy">
+              <mat-option value="">-- None --</mat-option>
+              @for (template of templateList; track template.id) {
+                <mat-option [value]="template.id">{{
+                  template.name
+                }}</mat-option>
+              }
+            </mat-select>
+            <mat-hint>{{
+              startFrom
+                ? 'A Player view template, copied with its applications, files, team roles and members'
+                : 'Nothing is copied in; add the applications and files yourself'
+            }}</mat-hint>
+          </mat-form-field>
+          <button
+            mat-stroked-button
+            [disabled]="busy || (!startFrom && storedViewOpen)"
+            (click)="create()"
+          >
+            Create Stored View
+          </button>
+        </div>
       }
-      @if (linkedTemplateUrl() && !isChanged) {
-        <a
-          [href]="linkedTemplateUrl()"
-          target="_blank"
-          class="link-open"
-          title="Open view template in Player"
-        >
-          <mat-icon class="mdi-18px" fontIcon="mdi-open-in-new" />
-        </a>
+      @if (msel.playerViewStoredFromName) {
+        <div class="copy-details">
+          <span class="link-label">Stored From:</span>
+          <span>{{ msel.playerViewStoredFromName }}</span>
+          <span class="link-label">Stored:</span>
+          <span
+            >{{ msel.playerViewStoredDate | date: 'medium'
+            }}{{ storedByName() ? ' by ' + storedByName() : '' }}</span
+          >
+        </div>
       }
-    </div>
+    }
     @if (templateError) {
       <span class="warning">{{ templateError }}</span>
     }
     <p class="help">{{ pushPlan() }}</p>
 
-    <h3 class="section-title">Stored View</h3>
-    @if (canStore()) {
-      <div class="copy-actions">
-        <button
-          mat-stroked-button
-          (click)="store()"
-          [disabled]="busy || isChanged || !msel.playerViewTemplateId"
-          matTooltip="Copy the view template's applications, team roles, team members and files into the MSEL, and set the template to None"
-        >
-          <mat-icon fontIcon="mdi-content-copy" />
-          Store in Blueprint
-        </button>
-      </div>
-    }
-    @if (msel.playerViewStoredFromName) {
-      <div class="copy-details">
-        <span class="link-label">Stored From:</span>
-        <span>{{ msel.playerViewStoredFromName }}</span>
-        <span class="link-label">Stored:</span>
-        <span
-          >{{ msel.playerViewStoredDate | date: 'medium'
-          }}{{ storedByName() ? ' by ' + storedByName() : '' }}</span
-        >
-      </div>
-    } @else {
-      <span class="link-none"
-        >No view template has been stored in the MSEL.</span
-      >
-    }
-
-    @if (msel.playerViewTemplateId) {
-      <h3 class="section-title">Player Applications</h3>
+    @if (source === 'link' && msel.playerViewTemplateId) {
       <p class="help">
-        The view template's applications, which the clone has. Change them in
-        Player, or store the template in Blueprint to change them here.
+        The view template's applications, team application order and files,
+        which the clone has. Change them in Player, or store a view in Blueprint
+        to change them here.
       </p>
       @if (contentsError) {
         <span class="warning">{{ contentsError }}</span>
       } @else if (contentsLoaded && contents) {
-        <table
-          class="read-only-table"
-          aria-label="The view template's applications"
-        >
-          <thead>
-            <tr>
-              <th>Name</th>
-              <th>URL</th>
-              <th>Icon</th>
-              <th>Teams (display order)</th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (application of contents.applications; track application.id) {
-              <tr>
-                <td>{{ application.name }}</td>
-                <td class="url">{{ application.url }}</td>
-                <td [title]="application.icon || ''">
-                  @if (application.icon?.startsWith('mdi-')) {
-                    <mat-icon class="mdi-24px" [fontIcon]="application.icon" />
-                  } @else if (getIconUrl(application.icon)) {
+        <!-- the stored view's panels, read-only -->
+        <div class="template-frame">
+          <mat-expansion-panel>
+            <mat-expansion-panel-header>
+              <h4>Player Applications</h4>
+            </mat-expansion-panel-header>
+            <table
+              mat-table
+              [dataSource]="contents.applications || []"
+              aria-label="The view template's applications"
+            >
+              <ng-container matColumnDef="name">
+                <th mat-header-cell *matHeaderCellDef class="column-name">
+                  Name
+                </th>
+                <td mat-cell *matCellDef="let element" class="column-name">
+                  {{ element.name }}
+                </td>
+              </ng-container>
+              <ng-container matColumnDef="url">
+                <th mat-header-cell *matHeaderCellDef class="column-url">
+                  URL
+                </th>
+                <td mat-cell *matCellDef="let element" class="column-url">
+                  {{ element.url }}
+                </td>
+              </ng-container>
+              <ng-container matColumnDef="icon">
+                <th mat-header-cell *matHeaderCellDef class="column-icon">
+                  Icon
+                </th>
+                <td
+                  mat-cell
+                  *matCellDef="let element"
+                  class="column-icon"
+                  [title]="element.icon || ''"
+                >
+                  @if (element.icon?.startsWith('mdi-')) {
+                    <mat-icon class="mdi-24px" [fontIcon]="element.icon" />
+                  } @else if (getIconUrl(element.icon)) {
                     <img
                       class="app-icon"
-                      [src]="getIconUrl(application.icon)"
-                      [alt]="application.name"
+                      [src]="getIconUrl(element.icon)"
+                      [alt]="element.name"
                     />
                   }
                 </td>
-                <td>{{ applicationTeams(application) }}</td>
-              </tr>
-            } @empty {
-              <tr>
-                <td class="link-none" colspan="4">
+              </ng-container>
+              <ng-container matColumnDef="embeddable">
+                <th
+                  mat-header-cell
+                  *matHeaderCellDef
+                  class="column-flag"
+                  matTooltip="Player shows the application inside the view instead of opening it in a new tab"
+                >
+                  Embeddable
+                </th>
+                <td mat-cell *matCellDef="let element" class="column-flag">
+                  <mat-checkbox [checked]="!!element.embeddable" disabled />
+                </td>
+              </ng-container>
+              <ng-container matColumnDef="loadInBackground">
+                <th
+                  mat-header-cell
+                  *matHeaderCellDef
+                  class="column-flag"
+                  matTooltip="Player loads the application when the view opens, before a participant selects it"
+                >
+                  Load in Background
+                </th>
+                <td mat-cell *matCellDef="let element" class="column-flag">
+                  <mat-checkbox
+                    [checked]="!!element.loadInBackground"
+                    disabled
+                  />
+                </td>
+              </ng-container>
+              <tr mat-header-row *matHeaderRowDef="templateAppColumns"></tr>
+              <tr
+                mat-row
+                *matRowDef="let row; columns: templateAppColumns"
+              ></tr>
+              <tr class="mat-mdc-row" *matNoDataRow>
+                <td
+                  class="mat-mdc-cell link-none"
+                  [attr.colspan]="templateAppColumns.length"
+                >
                   The view template has no applications.
                 </td>
               </tr>
-            }
-          </tbody>
-        </table>
-      } @else if (!contentsLoaded) {
-        <span class="link-none">Reading the view template from Player…</span>
-      }
-
-      <h3 class="section-title">Player Files</h3>
-      @if (contentsLoaded && contents && !contentsError) {
-        <table class="read-only-table" aria-label="The view template's files">
-          <thead>
-            <tr>
-              <th>Name</th>
-              <th>Teams</th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (file of contents.files; track file.id) {
-              <tr>
-                <td>{{ file.name }}</td>
-                <td>{{ fileTeams(file) }}</td>
+            </table>
+          </mat-expansion-panel>
+          <mat-expansion-panel>
+            <mat-expansion-panel-header>
+              <h4>Team Application Order</h4>
+            </mat-expansion-panel-header>
+            <table
+              mat-table
+              [dataSource]="templateTeamOrder"
+              aria-label="The view template's team application order"
+            >
+              <ng-container matColumnDef="team">
+                <th mat-header-cell *matHeaderCellDef class="column-name">
+                  Team
+                </th>
+                <td mat-cell *matCellDef="let team" class="column-name">
+                  {{ team.name }}
+                </td>
+              </ng-container>
+              <ng-container matColumnDef="applications">
+                <th mat-header-cell *matHeaderCellDef>
+                  Applications, in display order
+                </th>
+                <td mat-cell *matCellDef="let team">
+                  @if (team.applications.length) {
+                    <ol class="team-apps">
+                      @for (application of team.applications; track $index) {
+                        <li>{{ application }}</li>
+                      }
+                    </ol>
+                  } @else {
+                    <span class="link-none">No applications</span>
+                  }
+                </td>
+              </ng-container>
+              <tr mat-header-row *matHeaderRowDef="templateTeamColumns"></tr>
+              <tr
+                mat-row
+                *matRowDef="let row; columns: templateTeamColumns"
+              ></tr>
+              <tr class="mat-mdc-row" *matNoDataRow>
+                <td class="mat-mdc-cell link-none" colspan="2">
+                  The view template has no teams.
+                </td>
               </tr>
-            } @empty {
-              <tr>
-                <td class="link-none" colspan="2">
+            </table>
+          </mat-expansion-panel>
+          <mat-expansion-panel>
+            <mat-expansion-panel-header>
+              <h4>Player Files</h4>
+            </mat-expansion-panel-header>
+            <table
+              mat-table
+              [dataSource]="contents.files || []"
+              aria-label="The view template's files"
+            >
+              <ng-container matColumnDef="name">
+                <th mat-header-cell *matHeaderCellDef class="column-name">
+                  Name
+                </th>
+                <td mat-cell *matCellDef="let file" class="column-name">
+                  {{ file.name }}
+                </td>
+              </ng-container>
+              <ng-container matColumnDef="teams">
+                <th mat-header-cell *matHeaderCellDef>Teams</th>
+                <td mat-cell *matCellDef="let file">{{ fileTeams(file) }}</td>
+              </ng-container>
+              <tr mat-header-row *matHeaderRowDef="templateFileColumns"></tr>
+              <tr
+                mat-row
+                *matRowDef="let row; columns: templateFileColumns"
+              ></tr>
+              <tr class="mat-mdc-row" *matNoDataRow>
+                <td class="mat-mdc-cell link-none" colspan="2">
                   The view template has no files.
                 </td>
               </tr>
-            }
-          </tbody>
-        </table>
+            </table>
+          </mat-expansion-panel>
+        </div>
+      } @else {
+        <span class="link-none">Reading the view template from Player…</span>
       }
-    } @else {
+    } @else if (source === 'store' && showStoredView) {
       <!-- the list titles its own Player Applications panel -->
       <app-player-application-list [loggedInUserId]="loggedInUserId()" />
       <!-- a panel like the list's Player Applications and Team Application Order -->
@@ -217,6 +332,8 @@ project root for license information.
         </mat-expansion-panel-header>
         <app-player-file-list [loggedInUserId]="loggedInUserId()" />
       </mat-expansion-panel>
+    } @else if (source === 'store') {
+      <span class="link-none">No view is stored.</span>
     }
   }
 </div>

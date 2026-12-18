@@ -46,6 +46,78 @@ export class MselPlayerViewService extends BaseService {
     }
 
     /**
+     * Deletes the Player view a Msel stores
+     * Deletes what the Msel stores of its Player view, as when it is set to link a view template instead: by default its Player applications, with their team instances, and its Player files, while its teams, their Player roles and members stay. Each can be kept or deleted. Deleting the teams also deletes everything the Msel gives them, such as their cards, CITE actions and duties, and invitations. Open to EditMsels, the Msel\&#39;s owner and its editors; only EditMsels and the owner may delete the teams. Not while the Msel is pushed.
+     * @param id The id of the Msel
+     * @param applications Whether to delete the Msel\&#39;s Player applications
+     * @param files Whether to delete the Msel\&#39;s Player files
+     * @param teams Whether to delete the Msel\&#39;s teams, with their Player roles and members
+     * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+     * @param reportProgress flag to report request and response progress.
+     */
+    public deleteMselPlayerViewStore(id: string, applications?: boolean, files?: boolean, teams?: boolean, observe?: 'body', reportProgress?: boolean, options?: {httpHeaderAccept?: 'text/plain' | 'application/json' | 'text/json', context?: HttpContext, transferCache?: boolean}): Observable<Msel>;
+    public deleteMselPlayerViewStore(id: string, applications?: boolean, files?: boolean, teams?: boolean, observe?: 'response', reportProgress?: boolean, options?: {httpHeaderAccept?: 'text/plain' | 'application/json' | 'text/json', context?: HttpContext, transferCache?: boolean}): Observable<HttpResponse<Msel>>;
+    public deleteMselPlayerViewStore(id: string, applications?: boolean, files?: boolean, teams?: boolean, observe?: 'events', reportProgress?: boolean, options?: {httpHeaderAccept?: 'text/plain' | 'application/json' | 'text/json', context?: HttpContext, transferCache?: boolean}): Observable<HttpEvent<Msel>>;
+    public deleteMselPlayerViewStore(id: string, applications?: boolean, files?: boolean, teams?: boolean, observe: any = 'body', reportProgress: boolean = false, options?: {httpHeaderAccept?: 'text/plain' | 'application/json' | 'text/json', context?: HttpContext, transferCache?: boolean}): Observable<any> {
+        if (id === null || id === undefined) {
+            throw new Error('Required parameter id was null or undefined when calling deleteMselPlayerViewStore.');
+        }
+
+        let localVarQueryParameters = new HttpParams({encoder: this.encoder});
+        localVarQueryParameters = this.addToHttpParams(localVarQueryParameters,
+          <any>applications, 'applications');
+        localVarQueryParameters = this.addToHttpParams(localVarQueryParameters,
+          <any>files, 'files');
+        localVarQueryParameters = this.addToHttpParams(localVarQueryParameters,
+          <any>teams, 'teams');
+
+        let localVarHeaders = this.defaultHeaders;
+
+        // authentication (oauth2) required
+        localVarHeaders = this.configuration.addCredentialToHeaders('oauth2', 'Authorization', localVarHeaders, 'Bearer ');
+
+        const localVarHttpHeaderAcceptSelected: string | undefined = options?.httpHeaderAccept ?? this.configuration.selectHeaderAccept([
+            'text/plain',
+            'application/json',
+            'text/json'
+        ]);
+        if (localVarHttpHeaderAcceptSelected !== undefined) {
+            localVarHeaders = localVarHeaders.set('Accept', localVarHttpHeaderAcceptSelected);
+        }
+
+        const localVarHttpContext: HttpContext = options?.context ?? new HttpContext();
+
+        const localVarTransferCache: boolean = options?.transferCache ?? true;
+
+
+        let responseType_: 'text' | 'json' | 'blob' = 'json';
+        if (localVarHttpHeaderAcceptSelected) {
+            if (localVarHttpHeaderAcceptSelected.startsWith('text')) {
+                responseType_ = 'text';
+            } else if (this.configuration.isJsonMime(localVarHttpHeaderAcceptSelected)) {
+                responseType_ = 'json';
+            } else {
+                responseType_ = 'blob';
+            }
+        }
+
+        let localVarPath = `/api/msels/${this.configuration.encodeParam({name: "id", value: id, in: "path", style: "simple", explode: false, dataType: "string", dataFormat: "uuid"})}/player/store`;
+        const { basePath, withCredentials } = this.configuration;
+        return this.httpClient.request<Msel>('delete', `${basePath}${localVarPath}`,
+            {
+                context: localVarHttpContext,
+                params: localVarQueryParameters,
+                responseType: <any>responseType_,
+                ...(withCredentials ? { withCredentials } : {}),
+                headers: localVarHeaders,
+                observe: observe,
+                transferCache: localVarTransferCache,
+                reportProgress: reportProgress
+            }
+        );
+    }
+
+    /**
      * Gets what a Msel\&#39;s Player view template holds
      * Returns the teams, applications and files of the view template the Msel links, which its push clones, read from Player as the caller. A Msel that links none answers 204. Open to whoever can read the Msel\&#39;s own Player applications.
      * @param id The id of the Msel
@@ -107,18 +179,23 @@ export class MselPlayerViewService extends BaseService {
 
     /**
      * Stores a Msel\&#39;s Player view template in the Msel
-     * Reads the view template the Msel links from Player, as the caller, and replaces the Msel\&#39;s Player applications and files with its own. Its teams become the Msel teams of the same names, which are added where the Msel has none, with their Player roles and members; the Msel keeps its other teams. The template is then unlinked, so the Msel deploys what it stored. Open to EditMsels, the Msel\&#39;s owner and its editors. Not while the Msel is pushed.
+     * Reads a view template from Player, as the caller, the one given or else the one the Msel links, and replaces the Msel\&#39;s Player applications and files with its own. Its teams become the Msel teams of the same names, which are added where the Msel has none, with their Player roles and members; the Msel keeps its other teams. The template is then unlinked, so the Msel deploys what it stored. Open to EditMsels, the Msel\&#39;s owner and its editors. Not while the Msel is pushed.
      * @param id The id of the Msel
+     * @param templateId The view template to store, in place of the one the Msel links
      * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
      * @param reportProgress flag to report request and response progress.
      */
-    public storeMselPlayerViewTemplate(id: string, observe?: 'body', reportProgress?: boolean, options?: {httpHeaderAccept?: 'text/plain' | 'application/json' | 'text/json', context?: HttpContext, transferCache?: boolean}): Observable<Msel>;
-    public storeMselPlayerViewTemplate(id: string, observe?: 'response', reportProgress?: boolean, options?: {httpHeaderAccept?: 'text/plain' | 'application/json' | 'text/json', context?: HttpContext, transferCache?: boolean}): Observable<HttpResponse<Msel>>;
-    public storeMselPlayerViewTemplate(id: string, observe?: 'events', reportProgress?: boolean, options?: {httpHeaderAccept?: 'text/plain' | 'application/json' | 'text/json', context?: HttpContext, transferCache?: boolean}): Observable<HttpEvent<Msel>>;
-    public storeMselPlayerViewTemplate(id: string, observe: any = 'body', reportProgress: boolean = false, options?: {httpHeaderAccept?: 'text/plain' | 'application/json' | 'text/json', context?: HttpContext, transferCache?: boolean}): Observable<any> {
+    public storeMselPlayerViewTemplate(id: string, templateId?: string, observe?: 'body', reportProgress?: boolean, options?: {httpHeaderAccept?: 'text/plain' | 'application/json' | 'text/json', context?: HttpContext, transferCache?: boolean}): Observable<Msel>;
+    public storeMselPlayerViewTemplate(id: string, templateId?: string, observe?: 'response', reportProgress?: boolean, options?: {httpHeaderAccept?: 'text/plain' | 'application/json' | 'text/json', context?: HttpContext, transferCache?: boolean}): Observable<HttpResponse<Msel>>;
+    public storeMselPlayerViewTemplate(id: string, templateId?: string, observe?: 'events', reportProgress?: boolean, options?: {httpHeaderAccept?: 'text/plain' | 'application/json' | 'text/json', context?: HttpContext, transferCache?: boolean}): Observable<HttpEvent<Msel>>;
+    public storeMselPlayerViewTemplate(id: string, templateId?: string, observe: any = 'body', reportProgress: boolean = false, options?: {httpHeaderAccept?: 'text/plain' | 'application/json' | 'text/json', context?: HttpContext, transferCache?: boolean}): Observable<any> {
         if (id === null || id === undefined) {
             throw new Error('Required parameter id was null or undefined when calling storeMselPlayerViewTemplate.');
         }
+
+        let localVarQueryParameters = new HttpParams({encoder: this.encoder});
+        localVarQueryParameters = this.addToHttpParams(localVarQueryParameters,
+          <any>templateId, 'templateId');
 
         let localVarHeaders = this.defaultHeaders;
 
@@ -155,6 +232,7 @@ export class MselPlayerViewService extends BaseService {
         return this.httpClient.request<Msel>('post', `${basePath}${localVarPath}`,
             {
                 context: localVarHttpContext,
+                params: localVarQueryParameters,
                 responseType: <any>responseType_,
                 ...(withCredentials ? { withCredentials } : {}),
                 headers: localVarHeaders,

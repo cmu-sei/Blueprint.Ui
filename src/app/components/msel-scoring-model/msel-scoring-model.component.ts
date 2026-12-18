@@ -9,6 +9,7 @@ import {
   inject,
   input,
   output,
+  untracked,
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -71,6 +72,8 @@ export class MselScoringModelComponent {
   readonly canEdit = input<boolean>(false);
   /** The CITE scoring models the user can copy from. */
   readonly citeScoringModels = input<ScoringModel[]>([]);
+  /** What Start From begins on, such as 'cite:{id}' for the CITE model the MSEL linked before it stored its own. */
+  readonly initialStartFrom = input('');
   readonly scoringModelChange = output<MselScoringModel | null>();
   // the edits were discarded, so the tab can load a model authored elsewhere meanwhile
   readonly discarded = output<void>();
@@ -97,6 +100,10 @@ export class MselScoringModelComponent {
   constructor() {
     // each saved model starts a fresh copy to edit
     effect(() => this.startEditing(this.scoringModel()));
+    effect(() => {
+      const startFrom = this.initialStartFrom();
+      untracked(() => (this.startFrom = startFrom));
+    });
   }
 
   private startEditing(saved: MselScoringModel | null) {
@@ -140,41 +147,11 @@ export class MselScoringModelComponent {
     return isScoringModelValid(this.working);
   }
 
+  // a model is created only while there is none: to start over, the planner links, deleting it, and creates again
   create() {
-    if (!this.startFrom) {
-      return;
-    }
-    const current = this.saved;
-    if (!current) {
+    if (this.startFrom && !this.saved) {
       this.apply();
-      return;
     }
-    this.dialogService
-      .confirm({
-        title: 'Replace Scoring Model',
-        message: `Replace "${current.description}" with ${this.startFromLabel()}? Its categories and options are discarded.`,
-        confirmText: 'Replace',
-        cancelText: 'Cancel',
-      })
-      .afterClosed()
-      .subscribe((confirmed) => {
-        if (confirmed) {
-          this.apply();
-        }
-      });
-  }
-
-  private startFromLabel(): string {
-    if (this.startFrom.startsWith('cite:')) {
-      const model = this.citeScoringModels().find(
-        (m) => 'cite:' + m.id === this.startFrom,
-      );
-      return `a copy of "${model?.description ?? 'the CITE scoring model'}"`;
-    }
-    return (
-      this.presets.find((p) => 'preset:' + p.preset === this.startFrom)
-        ?.label ?? 'the preset'
-    );
   }
 
   private apply() {

@@ -28,10 +28,6 @@
   margin-right: 16px;
 }
 
-.change-span {
-  color: orangered;
-}
-
 .content-area {
   display: flex;
   flex-direction: column;
@@ -108,27 +104,6 @@
   gap: 6px 12px;
 }
 
-.read-only-table {
-  width: 100%;
-  border-collapse: collapse;
-
-  th,
-  td {
-    text-align: left;
-    padding: 4px 8px;
-    border-bottom: 1px solid var(--mat-sys-outline-variant);
-    vertical-align: middle;
-  }
-
-  th {
-    font-weight: 500;
-  }
-
-  .url {
-    word-break: break-all;
-  }
-}
-
 .app-icon {
   width: 24px;
   height: 24px;
@@ -159,4 +134,80 @@ app-player-application-list ::ng-deep .frame {
 
 .files-panel ::ng-deep .mat-expansion-panel-body {
   padding-left: 100px;
+}
+
+// link or store, as the Scoring Model tab chooses
+.source-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+// what to store, and the button that stores it; the field grows with its hint, so the button keeps to its top
+.start-row {
+  display: flex;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 12px;
+
+  > button {
+    margin-top: 10px;
+  }
+}
+
+.start-from {
+  min-width: 320px;
+}
+
+// the view template's contents, in the panels the stored view's lists use
+.template-frame {
+  display: flex;
+  flex-direction: column;
+  flex: 0 0 auto;
+
+  > mat-expansion-panel {
+    flex: 0 0 auto;
+  }
+
+  > mat-expansion-panel + mat-expansion-panel {
+    margin-top: 20px;
+  }
+
+  ::ng-deep .mat-expansion-panel-body {
+    padding-left: 100px;
+  }
+
+  table[mat-table] {
+    width: 100%;
+  }
+
+  .column-name {
+    min-width: 150px;
+  }
+
+  .column-url {
+    word-break: break-all;
+  }
+
+  .column-icon {
+    width: 48px;
+  }
+
+  .column-icon mat-icon,
+  .app-icon {
+    display: block;
+    width: 24px;
+    height: 24px;
+    line-height: 24px;
+  }
+
+  .column-flag {
+    min-width: 90px;
+    text-align: center;
+  }
+
+  .team-apps {
+    margin: 4px 0;
+    padding-left: 20px;
+  }
 }

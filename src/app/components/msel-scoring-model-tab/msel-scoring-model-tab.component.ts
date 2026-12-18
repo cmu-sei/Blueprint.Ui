@@ -6,23 +6,27 @@ import {
   Component,
   OnDestroy,
   OnInit,
+  computed,
   inject,
   input,
+  signal,
   viewChild,
 } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
-import { MatIconButton } from '@angular/material/button';
+import { MatButton } from '@angular/material/button';
 import { MatIcon } from '@angular/material/icon';
 import { MatFormField, MatLabel } from '@angular/material/input';
 import { MatRadioButton, MatRadioGroup } from '@angular/material/radio';
 import { MatOption, MatSelect } from '@angular/material/select';
 import { MatTooltip } from '@angular/material/tooltip';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Observable, Subject } from 'rxjs';
+import { Observable, Subject, Subscription } from 'rxjs';
 import { takeUntil } from 'rxjs/operators';
 import { CrucibleDialogService } from '@cmusei/crucible-common';
 import {
   CiteService,
+  Move,
   MselScoringModel,
   MselScoringModelService,
   ScoringModel,
@@ -39,6 +43,11 @@ import {
 } from 'src/app/utilities/msel-permissions';
 import { normalizeScoringModel } from 'src/app/utilities/scoring-model';
 import { MselScoringModelComponent } from '../msel-scoring-model/msel-scoring-model.component';
+import {
+  MselScoringModelEditorComponent,
+  ScoringModelMove,
+} from '../msel-scoring-model-editor/msel-scoring-model-editor.component';
+import { MoveQuery } from 'src/app/data/move/move.query';
 
 export type ScoringModelSource = 'link' | 'author';
 
@@ -54,7 +63,7 @@ export type ScoringModelSource = 'link' | 'author';
   imports: [
     FormsModule,
     MatIcon,
-    MatIconButton,
+    MatButton,
     MatLabel,
     MatFormField,
     MatSelect,
@@ -63,6 +72,7 @@ export type ScoringModelSource = 'link' | 'author';
     MatRadioButton,
     MatTooltip,
     MselScoringModelComponent,
+    MselScoringModelEditorComponent,
   ],
 })
 export class MselScoringModelTabComponent implements OnInit, OnDestroy {
@@ -73,6 +83,7 @@ export class MselScoringModelTabComponent implements OnInit, OnDestroy {
   private permissionDataService = inject(PermissionDataService);
   private dialogService = inject(CrucibleDialogService);
   private errorService = inject(ErrorService);
+  private moveQuery = inject(MoveQuery);
 
   readonly loggedInUserId = input<string>(undefined);
   readonly sourceGroup = viewChild(MatRadioGroup);
@@ -83,11 +94,31 @@ export class MselScoringModelTabComponent implements OnInit, OnDestroy {
   private originalMsel = new MselPlus();
   // the link chosen and not yet saved
   isChanged = false;
+  // a link or unlink is being saved
+  busy = false;
   scoringModelList: ScoringModel[] = [];
   // the model authored in Blueprint is saved as soon as it changes
   authoredScoringModel: MselScoringModel | null = null;
   source: ScoringModelSource = 'link';
+  // what the authored model's Start From begins on: the CITE model that was linked, when the planner stores instead
+  authorStartFrom = '';
+  // the switch to a link is being confirmed: the link list shows while the authored model waits, hidden, for the answer
+  linkPending = false;
   private unsubscribe$ = new Subject();
+  // the linked CITE model as CITE has it now, read for show and never stored
+  linked: MselScoringModel | null = null;
+  linkedError = '';
+  private linkedRead?: Subscription;
+  private readonly mselId = signal('');
+  private readonly moves = toSignal(this.moveQuery.selectAll(), {
+    initialValue: [] as Move[],
+  });
+  // computed, so the editor's moves input changes only when the moves do
+  readonly mselMoves = computed<ScoringModelMove[]>(() =>
+    this.moves()
+      .filter((m) => m.mselId === this.mselId())
+      .map((m) => ({ moveNumber: +m.moveNumber, description: m.description })),
+  );
 
   constructor() {
     // a build or Ask AI that authored the scoring model
@@ -107,6 +138,9 @@ export class MselScoringModelTabComponent implements OnInit, OnDestroy {
           return;
         }
         const isNewMsel = this.msel.id !== msel.id;
+        const linkChanged =
+          (this.originalMsel.citeScoringModelId || null) !==
+          (msel.citeScoringModelId || null);
         Object.assign(this.originalMsel, msel);
         // the same MSEL loaded again (by Ask AI or a finished build) takes everything new but a link the planner has not saved
         const unsavedLink =
@@ -116,7 +150,11 @@ export class MselScoringModelTabComponent implements OnInit, OnDestroy {
         Object.assign(this.msel, msel, unsavedLink);
         if (isNewMsel) {
           this.isChanged = false;
+          this.mselId.set(msel.id);
           this.loadAuthoredScoringModel(msel.id);
+        }
+        if (isNewMsel || linkChanged) {
+          this.loadLinked(msel.id);
         }
       });
     this.citeService.getScoringModels().subscribe({
@@ -139,9 +177,11 @@ export class MselScoringModelTabComponent implements OnInit, OnDestroy {
       .subscribe();
   }
 
+  // a linked CITE model is the link; everything else, a new MSEL included, is stored in Blueprint
   private loadAuthoredScoringModel(mselId: string) {
     this.authoredScoringModel = null;
-    this.source = 'link';
+    this.authorStartFrom = '';
+    this.source = this.msel.citeScoringModelId ? 'link' : 'author';
     this.mselScoringModelService
       .getMselScoringModel(mselId)
       .pipe(takeUntil(this.unsubscribe$))
@@ -154,10 +194,45 @@ export class MselScoringModelTabComponent implements OnInit, OnDestroy {
           this.authoredScoringModel = model
             ? normalizeScoringModel(model)
             : null;
-          this.source = model ? 'author' : 'link';
+          this.source =
+            model || !this.msel.citeScoringModelId ? 'author' : 'link';
         },
         error: (error) =>
           console.error('Failed to load the MSEL scoring model:', error),
+      });
+  }
+
+  // the saved link, not one chosen and not yet linked
+  linkedId(): string | null {
+    return this.originalMsel.citeScoringModelId || null;
+  }
+
+  private loadLinked(mselId: string) {
+    this.linked = null;
+    this.linkedError = '';
+    this.linkedRead?.unsubscribe();
+    if (!this.linkedId()) {
+      return;
+    }
+    this.linkedRead = this.mselScoringModelService
+      .getMselLinkedScoringModel(mselId)
+      .pipe(takeUntil(this.unsubscribe$))
+      .subscribe({
+        next: (model) => {
+          if (this.msel.id === mselId) {
+            this.linked = model ? normalizeScoringModel(model) : null;
+          }
+        },
+        error: (error) => {
+          console.error('Failed to read the linked CITE scoring model:', error);
+          if (this.msel.id === mselId) {
+            const detail = error?.error?.detail ?? error?.error?.title;
+            this.linkedError =
+              typeof detail === 'string' && detail
+                ? detail
+                : 'The linked scoring model could not be read from CITE.';
+          }
+        },
       });
   }
 
@@ -186,15 +261,28 @@ export class MselScoringModelTabComponent implements OnInit, OnDestroy {
 
   onSourceChange(source: ScoringModelSource) {
     if (source === 'author') {
-      // authoring replaces the link, so a link chosen and not saved is dropped, not left pending where it cannot be saved
+      // storing in Blueprint ends the link at once, and a model chosen and not linked is dropped; Start From
+      // offers the model that was linked, to copy it in
       this.cancelChanges();
+      const linkedId = this.originalMsel.citeScoringModelId;
+      this.authorStartFrom = this.scoringModelList.some(
+        (sm) => sm.id === linkedId,
+      )
+        ? 'cite:' + linkedId
+        : '';
+      this.source = 'author';
+      if (this.originalMsel.citeScoringModelId) {
+        this.unlink();
+      }
+      return;
     }
-    if (source !== 'link' || !this.authoredScoringModel) {
+    if (!this.authoredScoringModel) {
       this.source = source;
       return;
     }
     // linking a CITE model replaces the one authored here, which is deleted
     const authored = this.authoredScoringModel;
+    this.linkPending = true;
     this.dialogService
       .confirm({
         title: 'Link a CITE Scoring Model',
@@ -214,6 +302,7 @@ export class MselScoringModelTabComponent implements OnInit, OnDestroy {
             next: () => {
               this.authoredScoringModel = null;
               this.source = 'link';
+              this.linkPending = false;
             },
             error: (err) => {
               this.keepAuthoredSource();
@@ -225,26 +314,63 @@ export class MselScoringModelTabComponent implements OnInit, OnDestroy {
 
   // the radio group moved to the link when it was clicked; the source it is bound to never did
   private keepAuthoredSource() {
+    this.linkPending = false;
     const group = this.sourceGroup();
     if (group) {
       group.value = 'author';
     }
   }
 
+  // the choice differs from the link: a model other than the linked one, or None while one is linked
+  canLink(): boolean {
+    return (
+      !this.busy &&
+      (this.msel.citeScoringModelId || null) !==
+        (this.originalMsel.citeScoringModelId || null)
+    );
+  }
+
+  // None is chosen while a model is linked, so the button clears the link
+  unlinking(): boolean {
+    return (
+      !this.msel.citeScoringModelId && !!this.originalMsel.citeScoringModelId
+    );
+  }
+
   saveChanges() {
+    this.saveLink(this.msel.citeScoringModelId || null);
+  }
+
+  private unlink() {
+    this.saveLink(null, () => {
+      this.source = 'link';
+      const group = this.sourceGroup();
+      if (group) {
+        group.value = 'link';
+      }
+    });
+  }
+
+  private saveLink(citeScoringModelId: string | null, failed?: () => void) {
+    this.busy = true;
     this.mselScoringModelService
-      .linkMselScoringModel(this.msel.id, {
-        citeScoringModelId: this.msel.citeScoringModelId || null,
-      })
+      .linkMselScoringModel(this.msel.id, { citeScoringModelId })
       .subscribe({
         next: (msel) => {
+          this.busy = false;
           this.isChanged = false;
           this.mselDataService.setAsDates(msel);
           this.mselDataService.updateStore(msel);
+          // nothing linked is stored in Blueprint
+          if (!msel.citeScoringModelId) {
+            this.source = 'author';
+          }
           this.reloadIfClean();
         },
         // the edit stays up to be retried
         error: (err: HttpErrorResponse) => {
+          this.busy = false;
+          failed?.();
           if (!showCiteAccessDenied(this.dialogService, err)) {
             this.errorService.handleError(err);
           }

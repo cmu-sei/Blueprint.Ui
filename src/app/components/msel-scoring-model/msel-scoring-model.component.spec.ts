@@ -81,6 +81,7 @@ async function renderScoringModel(
   overrides: {
     scoringModel?: MselScoringModel | null;
     canEdit?: boolean;
+    initialStartFrom?: string;
     confirmed?: boolean;
     failing?: boolean;
     replace?: () => ReturnType<
@@ -151,6 +152,9 @@ async function renderScoringModel(
       scoringModel: scoringModel ? structuredClone(scoringModel) : null,
       canEdit,
       citeScoringModels: CITE_MODELS,
+      ...(overrides.initialStartFrom !== undefined
+        ? { initialStartFrom: overrides.initialStartFrom }
+        : {}),
     },
   });
   await rendered.fixture.whenStable();
@@ -176,13 +180,20 @@ const discard = () => screen.getByRole('button', { name: 'Discard' });
 
 describe('MselScoringModelComponent', () => {
   /**
-   * Verifies: a MSEL with no model of its own offers the four presets and a copy of each CITE model, and Create waits for a choice.
+   * Verifies: a MSEL with no model of its own starts on None, then offers the four presets and a copy of each CITE model, and
+   * Create waits for a choice.
    * Interacts with: SCORING_MODEL_PRESETS, the Start From select (MatSelectHarness).
    * Data: no authored model; the CITE model Project Lagoon Questions by Move.
    */
   it('offers the presets and the CITE models to start from', async () => {
     const { fixture } = await renderScoringModel();
 
+    expect(
+      fixture.nativeElement.querySelector('mat-form-field.start-from'),
+    ).toHaveTextContent('Start From');
+    expect(
+      fixture.nativeElement.querySelector('.start-from mat-select'),
+    ).toHaveTextContent('-- None --');
     expect(
       screen.getByRole('button', { name: 'Create Scoring Model' }),
     ).toBeDisabled();
@@ -196,6 +207,7 @@ describe('MselScoringModelComponent', () => {
     await select.open();
     const options = await select.getOptions();
     expect(await Promise.all(options.map((o) => o.getText()))).toEqual([
+      '-- None --',
       'Questions by Move',
       'DoD CTT Mission Impact Assessment',
       'DoD CTT Likelihood Assessment Matrix',
@@ -510,33 +522,53 @@ describe('MselScoringModelComponent', () => {
   });
 
   /**
-   * Verifies: replacing the model asks first, and a declined replacement changes nothing.
-   * Interacts with: CrucibleDialogService.confirm (stub, declines), MselScoringModelService.createMselScoringModelFromPreset (stub).
-   * Data: AUTHORED; the DoD CTT Mission Impact Assessment preset.
+   * Verifies: once the MSEL has a model of its own there is no Start From and nothing replaces it: to start over, the planner
+   * links a CITE model, deleting it, and creates again.
+   * Interacts with: the Start From row, CrucibleDialogService.confirm (stub).
+   * Data: AUTHORED.
    */
-  it('asks before replacing the model', async () => {
-    const { fixture, confirm, scoringModelApi } = await renderScoringModel({
+  it('offers no Start From once the model is saved', async () => {
+    const { fixture, confirm } = await renderScoringModel({
       scoringModel: AUTHORED,
-      confirmed: false,
     });
 
-    await startFrom(fixture, 'DoD CTT Mission Impact Assessment');
-    await userEvent
-      .setup()
-      .click(screen.getByRole('button', { name: 'Replace Scoring Model' }));
-
-    expect(confirm).toHaveBeenCalledWith(
-      expect.objectContaining({
-        title: 'Replace Scoring Model',
-        message:
-          'Replace "Harbor Questions" with DoD CTT Mission Impact Assessment? Its categories and options are discarded.',
-      }),
-    );
     expect(
-      scoringModelApi.createMselScoringModelFromPreset,
-    ).not.toHaveBeenCalled();
+      fixture.nativeElement.querySelector('.start-from'),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', {
+        name: /Replace Scoring Model|Create Scoring Model/,
+      }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText('Replace With')).not.toBeInTheDocument();
+    expect(confirm).not.toHaveBeenCalled();
     expect(screen.getByLabelText('Scoring Model Description')).toHaveValue(
       'Harbor Questions',
+    );
+  });
+
+  /**
+   * Verifies: initialStartFrom chooses what Start From begins on, so a MSEL that stores in Blueprint the model it linked can copy it.
+   * Interacts with: the initialStartFrom input, the Start From select, Create, MselScoringModelService.copyMselScoringModelFromCite (stub).
+   * Data: no authored model; initialStartFrom cite:cite-1, the CITE model Project Lagoon Questions by Move.
+   */
+  it('begins on the initial Start From', async () => {
+    const { fixture, scoringModelApi } = await renderScoringModel({
+      initialStartFrom: 'cite:cite-1',
+    });
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(
+      fixture.nativeElement.querySelector('.start-from mat-select'),
+    ).toHaveTextContent('Project Lagoon Questions by Move');
+    const create = screen.getByRole('button', { name: 'Create Scoring Model' });
+    expect(create).toBeEnabled();
+    await userEvent.setup().click(create);
+
+    expect(scoringModelApi.copyMselScoringModelFromCite).toHaveBeenCalledWith(
+      'msel-1',
+      'cite-1',
     );
   });
 

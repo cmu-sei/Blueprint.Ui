@@ -19,7 +19,6 @@ import {
   Msel,
   MselCasterExport,
   MselCasterExportService,
-  MselCasterImportResult,
   MselItemStatus,
   MselRole,
   MselService,
@@ -73,6 +72,23 @@ const COPY: MselCasterExport = {
   warnings: [],
   contentsIncluded: true,
 };
+// the linked directory Base, as Caster has it now
+const LINKED: MselCasterExport = {
+  mselId: 'msel-1',
+  projectName: 'Range',
+  sourceDirectoryId: 'dir-1',
+  directories: [
+    {
+      level: 0,
+      name: 'Shared',
+      files: [{ name: 'versions.tf', content: 'terraform {}' }],
+    },
+    { level: 1, name: 'Base', files: [] },
+  ],
+  entries: [{ path: 'base.tf', workspace: null, content: 'resource "x" {}' }],
+  warnings: [],
+  contentsIncluded: true,
+};
 
 function msel(myRoles: MselRole[] = [], extra: Partial<Msel> = {}): Msel {
   return {
@@ -102,6 +118,8 @@ async function renderTab(
     copy?: MselCasterExport | null;
     copyAnswer?: () => Observable<MselCasterExport | null>;
     directories?: CasterDirectory[];
+    // what reading the linked directory answers
+    linkedAnswer?: () => Observable<MselCasterExport | null>;
   } = {},
 ) {
   const {
@@ -111,6 +129,7 @@ async function renderTab(
     copy = null,
     copyAnswer = () => of(structuredClone(copy)),
     directories = [BASE, EXTENDED],
+    linkedAnswer = () => of(structuredClone(LINKED)),
   } = overrides;
   const casterApi = {
     getCasterDirectories: vi.fn(() => of(structuredClone(directories))),
@@ -126,17 +145,16 @@ async function renderTab(
       }),
     ),
     deleteMselCasterExport: vi.fn(() => of<unknown>(null)),
-    // the API links the MSEL to the directory the import made
-    importMselCasterExport: vi.fn(() =>
-      of<MselCasterImportResult>({
-        casterDirectoryId: 'dir-new',
-        lockedFiles: [],
-        msel: { ...msel(myRoles, mselExtra), casterDirectoryId: 'dir-new' },
-      }),
-    ),
+    getMselCasterDirectory: vi.fn<
+      (id: string) => Observable<MselCasterExport | null>
+    >(() => linkedAnswer()),
   } satisfies ApiStub<MselCasterExportService>;
   const mselApi = {
     updateMsel: vi.fn((_id: string, body: Msel) => of(structuredClone(body))),
+    // after a copy is stored the API has unlinked the MSEL's directory
+    getMsel: vi.fn(() =>
+      of({ ...msel(myRoles, mselExtra), casterDirectoryId: null }),
+    ),
   } satisfies ApiStub<MselService>;
   // The user confirms every dialog.
   const confirm = vi.fn(() => dialogRefStub<unknown, boolean>(true).dialogRef);
@@ -183,31 +201,111 @@ const directorySelects = (fixture: ComponentFixture<unknown>) =>
   TestbedHarnessEnvironment.loader(fixture).getAllHarnesses(
     MatSelectHarness.with({ ancestor: '.link-select' }),
   );
+const startFromSelect = (fixture: ComponentFixture<unknown>) =>
+  TestbedHarnessEnvironment.loader(fixture).getHarness(
+    MatSelectHarness.with({ ancestor: '.start-from' }),
+  );
 const button = (name: string) => screen.getByRole('button', { name });
+const linkRadio = () => screen.getByRole('radio', { name: 'Link to Caster' });
+const storeRadio = () =>
+  screen.getByRole('radio', { name: 'Store in Blueprint' });
+const REMOVED_ACTIONS =
+  /Store a Copy Now|Import into Caster|Delete the Copy|Replace Stored Copy|Save Changes|Cancel Changes/;
+const fileHeaders = () =>
+  screen
+    .getAllByRole('button', { expanded: false })
+    .map((b) => b.textContent.trim());
 const storedDirectoryId = () =>
   TestBed.inject(MselStore).getValue().entities['msel-1'].casterDirectoryId;
 
 describe('MselCasterTabComponent', () => {
   /**
-   * Verifies: the owner chooses the directory from those Caster lists, held until Save Changes, which saves it as one of the MSEL's settings.
-   * Interacts with: CasterService.getCasterDirectories (stub), the Caster Directory select (MatSelectHarness), Save Changes, MselService.updateMsel (stub), MselStore.
-   * Data: MSEL role Owner; a pending MSEL using Player and Caster with no directory; Range / Base and Range / Extended.
+   * Verifies: a MSEL with no directory, a new one included, is stored in Blueprint: Start From begins on None with the
+   * directories Caster lists, Create waits for one, and none of the removed copy actions are offered.
+   * Interacts with: CasterService.getCasterDirectories (stub), the source radio group, the Start From select (MatSelectHarness).
+   * Data: MSEL role Owner; a pending MSEL using Player and Caster with no directory and no copy; Range / Base and Range / Extended.
    */
-  it('saves the chosen Caster directory', async () => {
+  it('stores a MSEL with no directory in Blueprint, starting from None', async () => {
+    const { fixture, copyApi } = await renderTab();
+
+    expect(storeRadio()).toBeChecked();
+    const select = await startFromSelect(fixture);
+    expect(await select.getValueText()).toBe('-- None --');
+    await select.open();
+    expect(
+      await Promise.all((await select.getOptions()).map((o) => o.getText())),
+    ).toEqual(['-- None --', 'Range / Base', 'Range / Extended']);
+    await select.close();
+    expect(button('Create Stored Copy')).toBeDisabled();
+    expect(screen.getByText('No copy is stored.')).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: REMOVED_ACTIONS }),
+    ).not.toBeInTheDocument();
+    expect(copyApi.getMselCasterDirectory).not.toHaveBeenCalled();
+  });
+
+  /**
+   * Verifies: Store a copy from Start From copies the chosen directory into the MSEL without asking, and shows the copy.
+   * Interacts with: the Start From select, Create Stored Copy, MselCasterExportService.captureMselCasterExport (stub),
+   * CrucibleDialogService.confirm (stub).
+   * Data: MSEL role Owner; a pending MSEL with no directory and no copy; Range / Extended chosen.
+   */
+  it('creates a stored copy from Start From', async () => {
+    const { fixture, copyApi, confirm } = await renderTab();
+
+    await (
+      await startFromSelect(fixture)
+    ).clickOptions({
+      text: 'Range / Extended',
+    });
+    fixture.detectChanges();
+    await userEvent.setup().click(button('Create Stored Copy'));
+    fixture.detectChanges();
+
+    expect(copyApi.captureMselCasterExport).toHaveBeenCalledExactlyOnceWith(
+      'msel-1',
+      'dir-2',
+    );
+    expect(confirm).not.toHaveBeenCalled();
+    expect(screen.getByText('Range Project')).toBeInTheDocument();
+    expect(fixture.nativeElement.querySelector('.start-from')).toBeNull();
+  });
+
+  /**
+   * Verifies: Start From waits until the copy is known to be absent, so it is never offered over a copy still loading.
+   * Interacts with: copyLoaded, the Start From row.
+   * Data: MSEL role Owner; a pending MSEL with no directory whose copy request never answers.
+   */
+  it('offers Start From only once the copy is known to be absent', async () => {
+    const { fixture } = await renderTab({ copyAnswer: () => NEVER });
+
+    expect(storeRadio()).toBeChecked();
+    expect(fixture.nativeElement.querySelector('.start-from')).toBeNull();
+  });
+
+  /**
+   * Verifies: Link to Caster offers the directories behind a Link button that waits for one, holds the choice until Link, and
+   * Link saves it as one of the MSEL's settings.
+   * Interacts with: the source radio group, the Caster Directory select (MatSelectHarness), Link, MselService.updateMsel (stub), MselStore.
+   * Data: MSEL role Owner; a pending MSEL with no directory and no copy; Range / Extended chosen.
+   */
+  it('links a chosen Caster directory', async () => {
     const { fixture, mselApi } = await renderTab();
+    const user = userEvent.setup();
+    await user.click(linkRadio());
+    fixture.detectChanges();
     const [select] = await directorySelects(fixture);
 
+    expect(button('Link')).toBeDisabled();
     await select.open();
     expect(
       await Promise.all((await select.getOptions()).map((o) => o.getText())),
     ).toEqual(['-- None --', 'Range / Base', 'Range / Extended']);
     await select.clickOptions({ text: 'Range / Extended' });
     fixture.detectChanges();
-    expect(
-      screen.getByText('Changes have not been saved!'),
-    ).toBeInTheDocument();
     expect(fixture.componentInstance.hasPendingChanges()).toBe(true);
-    await userEvent.setup().click(button('Save Changes'));
+    expect(mselApi.updateMsel).not.toHaveBeenCalled();
+    await user.click(button('Link'));
     fixture.detectChanges();
 
     expect(mselApi.updateMsel).toHaveBeenCalledExactlyOnceWith(
@@ -216,11 +314,39 @@ describe('MselCasterTabComponent', () => {
     );
     expect(storedDirectoryId()).toBe('dir-2');
     expect(fixture.componentInstance.hasPendingChanges()).toBe(false);
+    expect(linkRadio()).toBeChecked();
+    expect(button('Link')).toBeDisabled();
+  });
+
+  /**
+   * Verifies: Link waits for a directory other than the linked one, and there are no Save Changes or Cancel Changes buttons.
+   * Interacts with: the Caster Directory select, Link.
+   * Data: MSEL role Owner; a pending MSEL linked to dir-1; Range / Extended chosen, then Range / Base again.
+   */
+  it('enables Link only for another directory', async () => {
+    const { fixture } = await renderTab({
+      mselExtra: { casterDirectoryId: 'dir-1' },
+    });
+    const [select] = await directorySelects(fixture);
+
+    expect(linkRadio()).toBeChecked();
+    expect(await select.getValueText()).toBe('Range / Base');
+    expect(button('Link')).toBeDisabled();
+    await select.clickOptions({ text: 'Range / Extended' });
+    fixture.detectChanges();
+    expect(button('Link')).toBeEnabled();
+    await select.clickOptions({ text: 'Range / Base' });
+    fixture.detectChanges();
+
+    expect(button('Link')).toBeDisabled();
+    expect(
+      screen.queryByRole('button', { name: REMOVED_ACTIONS }),
+    ).not.toBeInTheDocument();
   });
 
   /**
    * Verifies: linking another directory while a copy is stored asks first, since the API deletes the copy of the old one, and the tab drops it once saved.
-   * Interacts with: the Caster Directory select, Save Changes, CrucibleDialogService.confirm (stub, confirms), MselService.updateMsel (stub).
+   * Interacts with: the Caster Directory select, Link, CrucibleDialogService.confirm (stub, confirms), MselService.updateMsel (stub).
    * Data: MSEL role Owner; a pending MSEL linked to dir-1 with a copy; Range / Extended chosen.
    */
   it('asks before linking another directory replaces the copy', async () => {
@@ -232,7 +358,7 @@ describe('MselCasterTabComponent', () => {
 
     await select.clickOptions({ text: 'Range / Extended' });
     fixture.detectChanges();
-    await userEvent.setup().click(button('Save Changes'));
+    await userEvent.setup().click(button('Link'));
     fixture.detectChanges();
 
     expect(confirm).toHaveBeenCalledExactlyOnceWith(
@@ -245,110 +371,58 @@ describe('MselCasterTabComponent', () => {
       'msel-1',
       expect.objectContaining({ casterDirectoryId: 'dir-2' }),
     );
-    expect(screen.getByText('No copy is stored.')).toBeInTheDocument();
+    expect(fixture.componentInstance.copy).toBeNull();
   });
 
   /**
-   * Verifies: a copy that could not be loaded is reported, not shown as absent, and linking another directory still asks first, since the API deletes any stored copy.
-   * Interacts with: copyError, Save Changes, CrucibleDialogService.confirm (stub, confirms), MselService.updateMsel (stub).
+   * Verifies: a copy that could not be loaded still makes linking another directory ask first, since the API deletes any stored copy.
+   * Interacts with: copyError, Link, CrucibleDialogService.confirm (stub, confirms), MselService.updateMsel (stub).
    * Data: MSEL role Owner; a pending MSEL linked to dir-1 whose copy fails to load with a 502; Range / Extended chosen.
    */
-  it('reports a copy it could not load and still asks before linking another directory', async () => {
+  it('asks before linking another directory over a copy it could not load', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const { fixture, confirm, mselApi } = await renderTab({
       mselExtra: { casterDirectoryId: 'dir-1' },
       copyAnswer: () => throwError(() => ({ status: 502 })),
     });
 
-    expect(
-      screen.getByText('The stored copy could not be loaded.'),
-    ).toBeInTheDocument();
-    expect(screen.queryByText('No copy is stored.')).not.toBeInTheDocument();
-
     const [select] = await directorySelects(fixture);
     await select.clickOptions({ text: 'Range / Extended' });
     fixture.detectChanges();
-    await userEvent.setup().click(button('Save Changes'));
+    await userEvent.setup().click(button('Link'));
 
     expect(confirm).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ title: 'Link Another Directory' }),
     );
     expect(mselApi.updateMsel).toHaveBeenCalledTimes(1);
     // the API deleted whatever copy there was
-    expect(screen.getByText('No copy is stored.')).toBeInTheDocument();
-    expect(
-      screen.queryByText('The stored copy could not be loaded.'),
-    ).not.toBeInTheDocument();
+    expect(fixture.componentInstance.copyError).toBe(false);
   });
 
   /**
-   * Verifies: a first read that answers after Store a Copy Now has succeeded is ignored, so the new copy stays and linking another directory still asks first.
-   * Interacts with: Store a Copy Now, copyKnown, the cancelled first read, Save Changes, CrucibleDialogService.confirm (stub).
-   * Data: MSEL role Owner; a pending MSEL linked to dir-1 whose first read answers "no copy" only after the capture.
-   */
-  it('ignores a first read that answers after the copy was stored', async () => {
-    const firstRead = new Subject<MselCasterExport | null>();
-    const { fixture, confirm } = await renderTab({
-      mselExtra: { casterDirectoryId: 'dir-1' },
-      copyAnswer: () => firstRead,
-    });
-
-    await userEvent.setup().click(button('Store a Copy Now'));
-    firstRead.next(null);
-    fixture.detectChanges();
-    expect(screen.getByText('Range Project')).toBeInTheDocument();
-    const [select] = await directorySelects(fixture);
-    await select.clickOptions({ text: 'Range / Extended' });
-    fixture.detectChanges();
-    await userEvent.setup().click(button('Save Changes'));
-
-    expect(confirm).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({ title: 'Link Another Directory' }),
-    );
-  });
-
-  /**
-   * Verifies: a copy stored while the first read is still pending settles the tab, so Save Changes no longer waits for that read.
-   * Interacts with: Store a Copy Now, MselCasterExportService.captureMselCasterExport (stub), copyKnown.
-   * Data: MSEL role Owner; a pending MSEL linked to dir-1 whose copy request never answers.
-   */
-  it('settles the copy once Store a Copy Now succeeds during a pending read', async () => {
-    const { fixture } = await renderTab({
-      mselExtra: { casterDirectoryId: 'dir-1' },
-      copyAnswer: () => NEVER,
-    });
-
-    await userEvent.setup().click(button('Store a Copy Now'));
-    fixture.detectChanges();
-    const [select] = await directorySelects(fixture);
-    await select.clickOptions({ text: 'Range / Extended' });
-    fixture.detectChanges();
-
-    expect(screen.getByText('Range Project')).toBeInTheDocument();
-    expect(button('Save Changes')).toBeEnabled();
-  });
-
-  /**
-   * Verifies: until the copy has loaded, a chosen directory cannot be saved, so the deletion question is never skipped.
-   * Interacts with: copyLoaded, Save Changes.
+   * Verifies: until the copy has loaded, a chosen directory cannot be linked, so the deletion question is never skipped.
+   * Interacts with: copyLoaded, Link.
    * Data: MSEL role Owner; a pending MSEL whose copy request never answers; Range / Extended chosen.
    */
-  it('holds Save Changes until the copy has loaded', async () => {
+  it('holds Link until the copy has loaded', async () => {
     const { fixture } = await renderTab({ copyAnswer: () => NEVER });
+    await userEvent.setup().click(linkRadio());
+    fixture.detectChanges();
 
     const [select] = await directorySelects(fixture);
     await select.clickOptions({ text: 'Range / Extended' });
     fixture.detectChanges();
 
-    expect(button('Save Changes')).toBeDisabled();
+    expect(button('Link')).toBeDisabled();
   });
 
   /**
-   * Verifies: a linked directory Caster no longer lists can still be cleared, so the copy can then be imported.
-   * Interacts with: unlistedDirectoryId, the Caster Directory select, Save Changes, MselService.updateMsel (stub).
+   * Verifies: a linked directory Caster no longer lists can still be cleared: None turns Link into Unlink, which clears it, and
+   * the MSEL is then stored in Blueprint.
+   * Interacts with: unlistedDirectoryId, the Caster Directory select, Unlink, MselService.updateMsel (stub).
    * Data: MSEL role Owner; a pending MSEL linked to dir-gone with no copy; Caster lists no directories.
    */
-  it('lets a directory Caster no longer lists be cleared', async () => {
+  it('unlinks a directory Caster no longer lists', async () => {
     const { fixture, mselApi } = await renderTab({
       mselExtra: { casterDirectoryId: 'dir-gone' },
       directories: [],
@@ -358,55 +432,59 @@ describe('MselCasterTabComponent', () => {
     expect(await select.getValueText()).toBe('dir-gone (not listed by Caster)');
     await select.clickOptions({ text: '-- None --' });
     fixture.detectChanges();
-    await userEvent.setup().click(button('Save Changes'));
+    await userEvent.setup().click(button('Unlink'));
+    fixture.detectChanges();
 
     expect(mselApi.updateMsel).toHaveBeenCalledExactlyOnceWith(
       'msel-1',
       expect.objectContaining({ casterDirectoryId: null }),
     );
+    expect(storeRadio()).toBeChecked();
   });
 
   /**
-   * Verifies: a template with only a copy says it must be imported before it can be launched, since a launch never imports a copy.
+   * Verifies: choosing Store in Blueprint ends the link at once and starts Start From on the directory that was linked, ready to copy.
+   * Interacts with: the source radio group, MselService.updateMsel (stub), the Start From select, Create Stored Copy.
+   * Data: MSEL role Owner; a pending MSEL linked to dir-1 (Range / Base) with no copy.
+   */
+  it('unlinks at once on Store in Blueprint, starting from the linked directory', async () => {
+    const { fixture, mselApi } = await renderTab({
+      mselExtra: { casterDirectoryId: 'dir-1' },
+    });
+
+    await userEvent.setup().click(storeRadio());
+    fixture.detectChanges();
+
+    expect(mselApi.updateMsel).toHaveBeenCalledExactlyOnceWith(
+      'msel-1',
+      expect.objectContaining({ casterDirectoryId: null }),
+    );
+    expect(storedDirectoryId()).toBeNull();
+    expect(await (await startFromSelect(fixture)).getValueText()).toBe(
+      'Range / Base',
+    );
+    expect(button('Create Stored Copy')).toBeEnabled();
+  });
+
+  /**
+   * Verifies: a template with only a copy says it cannot be launched until it links a directory, since a launch never imports a copy.
    * Interacts with: pushPlan.
    * Data: MSEL role Owner; a template with no directory and a copy.
    */
-  it('tells a template with only a copy to import it before launch', async () => {
+  it('tells a template with only a copy that it cannot be launched', async () => {
     await renderTab({ copy: COPY, mselExtra: { isTemplate: true } });
 
     expect(
-      screen.getByText(
-        /Import the copy into Caster before this template can be launched/,
-      ),
+      screen.getByText(/this template cannot be launched until it links one/),
     ).toBeInTheDocument();
   });
 
   /**
-   * Verifies: Cancel Changes puts the saved directory back, and nothing is saved.
-   * Interacts with: the Caster Directory select, Cancel Changes, MselService.updateMsel (stub).
-   * Data: MSEL role Owner; a pending MSEL linked to dir-1; Range / Extended chosen.
-   */
-  it('cancels a chosen directory', async () => {
-    const { fixture, mselApi } = await renderTab({
-      mselExtra: { casterDirectoryId: 'dir-1' },
-    });
-    const [select] = await directorySelects(fixture);
-
-    await select.clickOptions({ text: 'Range / Extended' });
-    fixture.detectChanges();
-    await userEvent.setup().click(button('Cancel Changes'));
-    fixture.detectChanges();
-
-    expect(await select.getValueText()).toBe('Range / Base');
-    expect(mselApi.updateMsel).not.toHaveBeenCalled();
-  });
-
-  /**
-   * Verifies: an Editor may not change the directory, a MSEL setting only its owner or EditMsels saves, but may manage the copy, as the API allows.
-   * Interacts with: canUpdateMsel, canEditCasterCopy, real PermissionDataService (stubbed grants).
+   * Verifies: an Editor may not change the directory, a MSEL setting only its owner or EditMsels saves, so it is shown read-only.
+   * Interacts with: canUpdateMsel, real PermissionDataService (stubbed grants).
    * Data: MSEL role Editor, no permission; a pending MSEL linked to dir-1 (Range / Base) with no copy.
    */
-  it('shows the directory read-only to an Editor, who may still copy it', async () => {
+  it('shows the directory read-only to an Editor', async () => {
     const { fixture } = await renderTab({
       myRoles: [MselRole.Editor],
       mselExtra: { casterDirectoryId: 'dir-1' },
@@ -414,7 +492,7 @@ describe('MselCasterTabComponent', () => {
 
     expect(await directorySelects(fixture)).toEqual([]);
     expect(
-      screen.queryByRole('button', { name: 'Save Changes' }),
+      screen.queryByRole('button', { name: /^(Link|Unlink)$/ }),
     ).not.toBeInTheDocument();
     expect(screen.getByTitle('dir-1')).toHaveTextContent('dir-1');
     expect(screen.getByText('Range / Base')).toBeInTheDocument();
@@ -422,23 +500,25 @@ describe('MselCasterTabComponent', () => {
       'href',
       'http://caster.example/projects/proj-1?directory=dir-1',
     );
-    expect(button('Store a Copy Now')).toBeEnabled();
   });
 
   /**
-   * Verifies: a Viewer sees the copy but none of the actions on it.
-   * Interacts with: canEditCasterCopy.
+   * Verifies: a Viewer sees the copy but cannot change the source or start a copy.
+   * Interacts with: canEditCasterCopy, the source radio group.
    * Data: MSEL role Viewer; a pending MSEL with a copy.
    */
   it('offers a Viewer no actions on the copy', async () => {
-    await renderTab({ myRoles: [MselRole.Viewer], copy: COPY });
+    const { fixture } = await renderTab({
+      myRoles: [MselRole.Viewer],
+      copy: COPY,
+    });
 
     expect(screen.getByText('Topology')).toBeInTheDocument();
+    expect(storeRadio()).toBeDisabled();
+    expect(linkRadio()).toBeDisabled();
+    expect(fixture.nativeElement.querySelector('.start-from')).toBeNull();
     expect(
-      screen.queryByRole('button', { name: 'Store a Copy Now' }),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole('button', { name: 'Delete the Copy' }),
+      screen.queryByRole('button', { name: REMOVED_ACTIONS }),
     ).not.toBeInTheDocument();
   });
 
@@ -451,19 +531,16 @@ describe('MselCasterTabComponent', () => {
     const { copyApi } = await renderTab({ copy: COPY });
 
     expect(copyApi.getMselCasterExport).toHaveBeenCalledWith('msel-1');
+    expect(storeRadio()).toBeChecked();
     expect(screen.getByText('Topology')).toBeInTheDocument();
     expect(screen.getByText('Root / Range')).toBeInTheDocument();
     expect(screen.getByText(/by Pat Planner/)).toBeInTheDocument();
     expect(
       screen.getByText(
-        /the push imports the copy into Caster as a new project/,
+        /The push imports the copy into Caster as a new project/,
       ),
     ).toBeInTheDocument();
-    expect(
-      screen
-        .getAllByRole('button', { expanded: false })
-        .map((b) => b.textContent.trim()),
-    ).toEqual([
+    expect(fileHeaders()).toEqual([
       'Root/providers.tfshared from above',
       'Range/main.tf',
       'Range/__Workspaces__/topology/topology.auto.tfvarsworkspace topology',
@@ -496,119 +573,78 @@ describe('MselCasterTabComponent', () => {
   });
 
   /**
-   * Verifies: Store a Copy Now needs a linked directory to copy.
-   * Interacts with: Store a Copy Now.
+   * Verifies: once a copy is stored there is no Start From and nothing replaces it: to start over, the planner links a
+   * directory, deleting the copy, and stores again.
+   * Interacts with: the Start From row.
    * Data: MSEL role Owner; a pending MSEL with a copy and no directory.
    */
-  it('offers no new copy without a linked directory', async () => {
-    await renderTab({ copy: COPY });
+  it('offers no Start From once a copy is stored', async () => {
+    const { fixture } = await renderTab({ copy: COPY });
 
-    expect(button('Store a Copy Now')).toBeDisabled();
+    expect(fixture.nativeElement.querySelector('.start-from')).toBeNull();
+    expect(screen.queryByText('Replace With')).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', {
+        name: /Create Stored Copy|Replace Stored Copy/,
+      }),
+    ).not.toBeInTheDocument();
   });
 
   /**
-   * Verifies: Store a Copy Now replaces the copy after asking, showing the new one.
-   * Interacts with: Store a Copy Now, CrucibleDialogService.confirm (stub, confirms), MselCasterExportService.captureMselCasterExport (stub).
-   * Data: MSEL role Owner; a pending MSEL linked to dir-1 with a copy.
+   * Verifies: switching to Link to Caster with a copy asks before deleting it, then deletes it and links.
+   * Interacts with: the source radio group, CrucibleDialogService.confirm (stub, confirms), MselCasterExportService.deleteMselCasterExport (stub).
+   * Data: MSEL role Owner; a pending MSEL with no directory and the copy of Topology / Root / Range.
    */
-  it('stores a new copy of the linked directory', async () => {
-    const { fixture, copyApi, confirm } = await renderTab({
-      copy: COPY,
-      mselExtra: { casterDirectoryId: 'dir-1' },
-    });
-    await userEvent.setup().click(button('Store a Copy Now'));
+  it('deletes the copy when the planner links instead', async () => {
+    const { fixture, copyApi, confirm } = await renderTab({ copy: COPY });
+
+    await userEvent.setup().click(linkRadio());
     fixture.detectChanges();
 
     expect(confirm).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({
-        title: 'Store a New Copy',
-        confirmText: 'Replace',
-      }),
-    );
-    expect(copyApi.captureMselCasterExport).toHaveBeenCalledExactlyOnceWith(
-      'msel-1',
-    );
-    expect(screen.getByText('Range Project')).toBeInTheDocument();
-  });
-
-  /**
-   * Verifies: Import into Caster is offered only with a copy and no directory, and links the MSEL to the directory the import made.
-   * Interacts with: Import into Caster, CrucibleDialogService.confirm (stub, confirms), MselCasterExportService.importMselCasterExport (stub), MselStore.
-   * Data: MSEL role Owner; a pending MSEL with no directory and a copy.
-   */
-  it('imports the copy into Caster and links the MSEL to it', async () => {
-    const { fixture, copyApi, casterApi } = await renderTab({ copy: COPY });
-
-    await userEvent.setup().click(button('Import into Caster'));
-    fixture.detectChanges();
-
-    expect(copyApi.importMselCasterExport).toHaveBeenCalledExactlyOnceWith(
-      'msel-1',
-    );
-    expect(storedDirectoryId()).toBe('dir-new');
-    expect(casterApi.getCasterDirectories).toHaveBeenCalledTimes(2);
-    expect(button('Import into Caster')).toBeDisabled();
-  });
-
-  /**
-   * Verifies: what the import changed to fit Caster, such as a directory renamed because Caster no longer takes its name, is shown once it is done.
-   * Interacts with: Import into Caster, MselCasterExportService.importMselCasterExport (stub, with a warning), CrucibleDialogService.confirm (stub).
-   * Data: MSEL role Owner; a pending MSEL with no directory and a copy; the import renames "Basic Topology".
-   */
-  it('shows what the import changed to fit Caster', async () => {
-    const { fixture, copyApi, confirm } = await renderTab({ copy: COPY });
-    const warning =
-      'Caster no longer takes the directory name "Basic Topology", so it was imported as "Basic_Topology".';
-    copyApi.importMselCasterExport.mockReturnValue(
-      of<MselCasterImportResult>({
-        casterDirectoryId: 'dir-new',
-        lockedFiles: [],
-        warnings: [warning],
-        msel: { ...msel([MselRole.Owner]), casterDirectoryId: 'dir-new' },
-      }),
-    );
-
-    await userEvent.setup().click(button('Import into Caster'));
-    fixture.detectChanges();
-
-    expect(confirm).toHaveBeenLastCalledWith(
-      expect.objectContaining({
-        title: 'Imported With Changes',
-        message: warning,
-      }),
-    );
-  });
-
-  /**
-   * Verifies: several renames and the locked files read as sentences in the one-paragraph dialog.
-   * Interacts with: Import into Caster, MselCasterExportService.importMselCasterExport (stub, two warnings and a locked file), CrucibleDialogService.confirm (stub).
-   * Data: MSEL role Owner; a pending MSEL with no directory and a copy; the import renames two directories and holds back a.tf.
-   */
-  it('joins several import notes as sentences', async () => {
-    const { fixture, copyApi, confirm } = await renderTab({ copy: COPY });
-    copyApi.importMselCasterExport.mockReturnValue(
-      of<MselCasterImportResult>({
-        casterDirectoryId: 'dir-new',
-        lockedFiles: ['a.tf'],
-        warnings: ['First rename.', 'Second rename.'],
-        msel: { ...msel([MselRole.Owner]), casterDirectoryId: 'dir-new' },
-      }),
-    );
-
-    await userEvent.setup().click(button('Import into Caster'));
-    fixture.detectChanges();
-
-    expect(confirm).toHaveBeenLastCalledWith(
-      expect.objectContaining({
+        title: 'Link to Caster',
         message:
-          'First rename. Second rename. Caster did not import these locked files: a.tf.',
+          'Linking a Caster directory deletes the stored copy of "Root / Range" from Topology. Delete it?',
+        confirmText: 'Delete',
       }),
     );
+    expect(copyApi.deleteMselCasterExport).toHaveBeenCalledExactlyOnceWith(
+      'msel-1',
+    );
+    expect(fixture.componentInstance.copy).toBeNull();
+    expect(linkRadio()).toBeChecked();
+    expect(await directorySelects(fixture)).toHaveLength(1);
+  });
+
+  /**
+   * Verifies: while the planner decides, the directory list shows behind the dialog, and declining keeps the copy and Store in Blueprint.
+   * Interacts with: the source radio group, CrucibleDialogService.confirm (stub, answers later), MselCasterExportService.deleteMselCasterExport (stub).
+   * Data: MSEL role Owner; a pending MSEL with no directory and a copy; the planner declines.
+   */
+  it('shows the directory list behind the dialog and keeps the copy on Cancel', async () => {
+    const { fixture, copyApi, confirm } = await renderTab({ copy: COPY });
+    const answer = new Subject<boolean>();
+    confirm.mockReturnValueOnce({
+      afterClosed: () => answer.asObservable(),
+    } as ReturnType<typeof confirm>);
+
+    await userEvent.setup().click(linkRadio());
+    fixture.detectChanges();
+    expect(await directorySelects(fixture)).toHaveLength(1);
+    expect(screen.queryByText('Topology')).not.toBeInTheDocument();
+    answer.next(false);
+    fixture.detectChanges();
+
+    expect(copyApi.deleteMselCasterExport).not.toHaveBeenCalled();
+    expect(storeRadio()).toBeChecked();
+    expect(screen.getByText('Topology')).toBeInTheDocument();
+    expect(await directorySelects(fixture)).toEqual([]);
   });
 
   /**
    * Verifies: a delete that answers after the user has moved to another MSEL leaves that MSEL's copy as it is, and does not cancel its read.
-   * Interacts with: Delete the Copy, MselCasterExportService.deleteMselCasterExport (stub, answers late), MselStore.setActive, copyKnown.
+   * Interacts with: Link to Caster, MselCasterExportService.deleteMselCasterExport (stub, answers late), MselStore.setActive, copyKnown.
    * Data: MSEL role Owner; msel-1 with a copy is deleted, then msel-2, which also has a copy, becomes active before the delete answers.
    */
   it('keeps the next MSEL copy when a delete answers after a MSEL switch', async () => {
@@ -621,7 +657,7 @@ describe('MselCasterTabComponent', () => {
       id === 'msel-2' ? nextRead : of(structuredClone(COPY)),
     );
 
-    await userEvent.setup().click(button('Delete the Copy'));
+    await userEvent.setup().click(linkRadio());
     const store = TestBed.inject(MselStore);
     store.add({ ...msel([MselRole.Owner]), id: 'msel-2' });
     store.setActive('msel-2');
@@ -637,26 +673,75 @@ describe('MselCasterTabComponent', () => {
   });
 
   /**
-   * Verifies: Delete the Copy asks first, then deletes it.
-   * Interacts with: Delete the Copy, CrucibleDialogService.confirm (stub, confirms), MselCasterExportService.deleteMselCasterExport (stub).
-   * Data: MSEL role Owner; a pending MSEL linked to dir-1 with a copy.
+   * Verifies: a linked directory's files are read from Caster and shown read-only under Caster Files, shared files first, each
+   * file's content when opened.
+   * Interacts with: MselCasterExportService.getMselCasterDirectory (stub), copyFiles, the file expansion panels.
+   * Data: MSEL role Owner; a pending MSEL linked to dir-1, which reads as Range / Shared / Base.
    */
-  it('deletes the copy', async () => {
-    const { fixture, copyApi, confirm } = await renderTab({
-      copy: COPY,
+  it("shows the linked directory's files", async () => {
+    const { copyApi } = await renderTab({
       mselExtra: { casterDirectoryId: 'dir-1' },
     });
 
-    await userEvent.setup().click(button('Delete the Copy'));
-    fixture.detectChanges();
+    expect(copyApi.getMselCasterDirectory).toHaveBeenCalledWith('msel-1');
+    expect(
+      screen.getByRole('heading', { name: 'Caster Files' }),
+    ).toBeInTheDocument();
+    expect(fileHeaders()).toEqual([
+      'Shared/versions.tfshared from above',
+      'Base/base.tf',
+    ]);
+    await userEvent.setup().click(screen.getByText('Base/base.tf'));
 
-    expect(confirm).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({ title: 'Delete the Copy' }),
-    );
-    expect(copyApi.deleteMselCasterExport).toHaveBeenCalledExactlyOnceWith(
-      'msel-1',
-    );
-    expect(screen.getByText('No copy is stored.')).toBeInTheDocument();
+    expect(screen.getByText('resource "x" {}')).toBeInTheDocument();
+  });
+
+  /**
+   * Verifies: without the contents, which the API keeps for owners and editors, the linked directory's files are listed but
+   * cannot be opened.
+   * Interacts with: contentsIncluded, the file expansion panels.
+   * Data: MSEL role Viewer; a pending MSEL linked to dir-1 read without contents.
+   */
+  it("lists the linked directory's files without contents for a Viewer", async () => {
+    await renderTab({
+      myRoles: [MselRole.Viewer],
+      mselExtra: { casterDirectoryId: 'dir-1' },
+      linkedAnswer: () =>
+        of({ ...structuredClone(LINKED), contentsIncluded: false }),
+    });
+
+    expect(
+      screen.getByText(
+        /File contents are shown only to the MSEL's owners and editors/,
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /^Base\/base\.tf/ }),
+    ).toHaveAttribute('aria-disabled', 'true');
+  });
+
+  /**
+   * Verifies: when Caster will not answer the linked directory, the tab says why in place of its files.
+   * Interacts with: MselCasterExportService.getMselCasterDirectory (stub, 403 with a detail).
+   * Data: MSEL role Owner; a pending MSEL linked to dir-1 that the user cannot view in Caster.
+   */
+  it('says why the linked directory cannot be shown', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    await renderTab({
+      mselExtra: { casterDirectoryId: 'dir-1' },
+      linkedAnswer: () =>
+        throwError(() => ({
+          status: 403,
+          error: { detail: 'You cannot view this directory in Caster.' },
+        })),
+    });
+
+    expect(
+      screen.getByText('You cannot view this directory in Caster.'),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /base\.tf/ }),
+    ).not.toBeInTheDocument();
   });
 
   /**
@@ -679,11 +764,10 @@ describe('MselCasterTabComponent', () => {
     expect(
       screen.getByText(/locked while the integrations are deployed/),
     ).toBeInTheDocument();
+    expect(linkRadio()).toBeDisabled();
+    expect(storeRadio()).toBeDisabled();
     expect(
-      screen.queryByRole('button', { name: 'Store a Copy Now' }),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole('button', { name: 'Save Changes' }),
+      screen.queryByRole('button', { name: /^(Link|Unlink)$/ }),
     ).not.toBeInTheDocument();
   });
 });

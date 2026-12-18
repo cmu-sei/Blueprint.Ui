@@ -12,181 +12,214 @@ project root for license information.
     />
   </div>
   <span class="toolbar-title">Caster</span>
-  @if (canEditDirectory()) {
-    <span class="edit-buttons-span">
-      <button
-        mat-icon-button
-        (click)="saveChanges()"
-        style="outline: none"
-        title="Save Changes"
-        [disabled]="!isChanged || busy || !(copyLoaded || copyError)"
-      >
-        <mat-icon
-          class="mdi-24px self-center"
-          fontIcon="mdi-content-save-outline"
-        />
-      </button>
-      <button
-        mat-icon-button
-        (click)="cancelChanges()"
-        style="outline: none"
-        title="Cancel Changes"
-        [disabled]="!isChanged || busy"
-      >
-        <mat-icon
-          class="mdi-24px self-center"
-          fontIcon="mdi-close-circle-outline"
-        />
-      </button>
-    </span>
-    @if (isChanged) {
-      <mat-label class="change-span">Changes have not been saved!</mat-label>
-    }
-  }
 </div>
 <div class="content-area">
   @if (msel.id) {
     <p class="help">
-      The push deploys the Caster directory's topology in a workspace of its
-      own. Downloading the MSEL file stores a copy of the linked directory here,
-      so the file carries it to another Caster.
+      The push deploys a Caster directory linked in Caster, or imports the copy
+      stored in Blueprint into Caster first, in a workspace of its own.
+      Downloading the MSEL file stores a copy of a linked directory too, so the
+      file carries it to another Caster.
       @if (integrationsLocked()) {
         Both are locked while the integrations are deployed; Remove Integrations
         on the Config tab unlocks them.
       }
     </p>
 
-    <h3 class="section-title">Caster Directory</h3>
-    <div class="link-row">
-      @if (canEditDirectory()) {
-        <mat-form-field class="link-select" subscriptSizing="dynamic">
-          <mat-label>Caster Directory</mat-label>
-          <mat-select
-            [(ngModel)]="casterDirectoryId"
-            (selectionChange)="isChanged = true"
-            [disabled]="busy"
+    <mat-radio-group
+      class="source-group"
+      aria-label="Caster topology source"
+      [value]="source"
+      [disabled]="!canEditCopy() || busy"
+      (change)="onSourceChange($event.value)"
+    >
+      <mat-radio-button
+        value="link"
+        matTooltip="Deploy a Caster directory that already exists in Caster and is maintained there."
+        >Link to Caster</mat-radio-button
+      >
+      <mat-radio-button
+        value="store"
+        matTooltip="Keep a copy of the topology here with the MSEL; Blueprint imports it into Caster when the integrations are pushed."
+        >Store in Blueprint</mat-radio-button
+      >
+    </mat-radio-group>
+
+    @if (source === 'link') {
+      <div class="link-row">
+        @if (canEditDirectory()) {
+          <mat-form-field class="link-select" subscriptSizing="dynamic">
+            <mat-label>Caster Directory</mat-label>
+            <mat-select
+              [(ngModel)]="casterDirectoryId"
+              (selectionChange)="isChanged = true"
+              [disabled]="busy"
+            >
+              <mat-option [value]="null">-- None --</mat-option>
+              @if (unlistedDirectoryId()) {
+                <mat-option [value]="unlistedDirectoryId()"
+                  >{{ unlistedDirectoryId() }} (not listed by
+                  Caster)</mat-option
+                >
+              }
+              @for (directory of directoryList; track directory.id) {
+                <mat-option [value]="directory.id">{{
+                  directoryLabel(directory)
+                }}</mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+          <button
+            mat-stroked-button
+            [disabled]="!canLink()"
+            (click)="saveChanges()"
           >
-            <mat-option [value]="null">-- None --</mat-option>
-            @if (unlistedDirectoryId()) {
-              <mat-option [value]="unlistedDirectoryId()"
-                >{{ unlistedDirectoryId() }} (not listed by Caster)</mat-option
-              >
-            }
+            {{ unlinking() ? 'Unlink' : 'Link' }}
+          </button>
+        } @else if (msel.casterDirectoryId) {
+          <span class="link-label">Caster Directory:</span>
+          <span class="link-guid" [title]="msel.casterDirectoryId">{{
+            msel.casterDirectoryId
+          }}</span>
+          @if (linkedDirectory()) {
+            <span class="link-name">{{
+              directoryLabel(linkedDirectory())
+            }}</span>
+          }
+        } @else {
+          <span class="link-none">No Caster directory is linked.</span>
+        }
+        @if (linkedDirectoryUrl() && !isChanged) {
+          <a
+            [href]="linkedDirectoryUrl()"
+            target="_blank"
+            class="link-open"
+            title="Open directory in Caster"
+          >
+            <mat-icon class="mdi-18px" fontIcon="mdi-open-in-new" />
+          </a>
+        }
+      </div>
+    } @else if (canEditCopy() && copyLoaded && !copy && !copyError) {
+      <!-- only into an empty MSEL: to start over, the planner links, deleting the copy, and stores again -->
+      <div class="start-row">
+        <!-- the hint grows the field, so the button keeps to the field's top -->
+        <mat-form-field class="start-from" subscriptSizing="dynamic">
+          <mat-label>Start From</mat-label>
+          <mat-select [(ngModel)]="startFrom" [disabled]="busy">
+            <mat-option value="">-- None --</mat-option>
             @for (directory of directoryList; track directory.id) {
               <mat-option [value]="directory.id">{{
                 directoryLabel(directory)
               }}</mat-option>
             }
           </mat-select>
+          <mat-hint>{{
+            startFrom
+              ? 'A Caster directory, copied with the directories above it and their shared files'
+              : 'Nothing is copied in'
+          }}</mat-hint>
         </mat-form-field>
-      } @else if (msel.casterDirectoryId) {
-        <span class="link-label">Caster Directory:</span>
-        <span class="link-guid" [title]="msel.casterDirectoryId">{{
-          msel.casterDirectoryId
-        }}</span>
-        @if (linkedDirectory()) {
-          <span class="link-name">{{ directoryLabel(linkedDirectory()) }}</span>
-        }
-      } @else {
-        <span class="link-none">No Caster directory is linked.</span>
-      }
-      @if (linkedDirectoryUrl() && !isChanged) {
-        <a
-          [href]="linkedDirectoryUrl()"
-          target="_blank"
-          class="link-open"
-          title="Open directory in Caster"
+        <button
+          mat-stroked-button
+          [disabled]="!startFrom || busy"
+          (click)="create()"
         >
-          <mat-icon class="mdi-18px" fontIcon="mdi-open-in-new" />
-        </a>
-      }
-    </div>
+          Create Stored Copy
+        </button>
+      </div>
+    }
     @if (directoryError) {
       <span class="warning">{{ directoryError }}</span>
     }
     <p class="help">{{ pushPlan() }}</p>
 
-    <h3 class="section-title">Stored Copy</h3>
-    @if (canEditCopy()) {
-      <div class="copy-actions">
-        <button
-          mat-stroked-button
-          (click)="captureCopy()"
-          [disabled]="busy || isChanged || !msel.casterDirectoryId"
-          matTooltip="Copy the linked directory, the directories above it and their shared files from Caster now. Downloading the MSEL file does the same."
-        >
-          <mat-icon fontIcon="mdi-content-copy" />
-          Store a Copy Now
-        </button>
-        <button
-          mat-stroked-button
-          (click)="importCopy()"
-          [disabled]="busy || isChanged || !copy || !!msel.casterDirectoryId"
-          matTooltip="Create a new Caster project from the copy, as you, and link the MSEL to it. A template needs this before it can be launched."
-        >
-          <mat-icon fontIcon="mdi-import" />
-          Import into Caster
-        </button>
-        <button
-          mat-stroked-button
-          (click)="deleteCopy()"
-          [disabled]="busy || !copy"
-        >
-          <mat-icon fontIcon="mdi-delete-outline" />
-          Delete the Copy
-        </button>
-      </div>
-    }
-    @if (copy) {
-      <div class="copy-details">
-        <span class="link-label">Project:</span>
-        <span>{{ copy.projectName }}</span>
-        <span class="link-label">Directory:</span>
-        <span>{{ copyPath() }}</span>
-        <span class="link-label">Copied:</span>
-        <span
-          >{{ copy.dateExported | date: 'medium'
-          }}{{ copy.exportedByName ? ' by ' + copy.exportedByName : '' }}</span
-        >
-        @if (copy.sourceDirectoryId) {
-          <span class="link-label">From Directory:</span>
-          <span class="link-guid" [title]="copy.sourceDirectoryId">{{
-            copy.sourceDirectoryId
-          }}</span>
-        }
-      </div>
-      @for (warning of copy.warnings; track warning) {
-        <span class="warning">{{ warning }}</span>
-      }
-      @if (!contentsIncluded()) {
+    @if (source === 'link' && msel.casterDirectoryId) {
+      <h3 class="section-title">Caster Files</h3>
+      @if (linked) {
         <p class="help">
-          File contents are shown only to the MSEL's owners and editors, and to
-          users who can edit all MSELs.
+          The linked directory's files, with those shared from the directories
+          above it, which the push deploys. Change them in Caster, or store a
+          copy in Blueprint to keep them with the MSEL.
         </p>
+        <ng-container
+          *ngTemplateOutlet="
+            topologyFiles;
+            context: {
+              $implicit: linked,
+              empty: 'The linked directory holds no files.',
+            }
+          "
+        />
+      } @else if (linkedError) {
+        <span class="warning">{{ linkedError }}</span>
+      } @else {
+        <span class="link-none">Reading the linked directory from Caster…</span>
       }
-      <mat-accordion class="copy-files" multi>
-        @for (file of copyFiles(); track file.path) {
-          <mat-expansion-panel [disabled]="!contentsIncluded()">
-            <mat-expansion-panel-header>
-              <mat-panel-title class="file-path">{{
-                file.path
-              }}</mat-panel-title>
-              @if (file.note) {
-                <mat-panel-description>{{ file.note }}</mat-panel-description>
-              }
-            </mat-expansion-panel-header>
-            <ng-template matExpansionPanelContent>
-              <pre class="file-content">{{ file.content }}</pre>
-            </ng-template>
-          </mat-expansion-panel>
-        } @empty {
-          <span class="link-none">The copy holds no files.</span>
+    }
+
+    @if (source === 'store') {
+      @if (copy) {
+        <div class="copy-details">
+          <span class="link-label">Project:</span>
+          <span>{{ copy.projectName }}</span>
+          <span class="link-label">Directory:</span>
+          <span>{{ copyPath() }}</span>
+          <span class="link-label">Copied:</span>
+          <span
+            >{{ copy.dateExported | date: 'medium'
+            }}{{
+              copy.exportedByName ? ' by ' + copy.exportedByName : ''
+            }}</span
+          >
+          @if (copy.sourceDirectoryId) {
+            <span class="link-label">From Directory:</span>
+            <span class="link-guid" [title]="copy.sourceDirectoryId">{{
+              copy.sourceDirectoryId
+            }}</span>
+          }
+        </div>
+        @for (warning of copy.warnings; track warning) {
+          <span class="warning">{{ warning }}</span>
         }
-      </mat-accordion>
-    } @else if (copyError) {
-      <span class="warning">The stored copy could not be loaded.</span>
-    } @else if (copyLoaded) {
-      <span class="link-none">No copy is stored.</span>
+        <ng-container
+          *ngTemplateOutlet="
+            topologyFiles;
+            context: { $implicit: copy, empty: 'The copy holds no files.' }
+          "
+        />
+      } @else if (copyError) {
+        <span class="warning">The stored copy could not be loaded.</span>
+      } @else if (copyLoaded) {
+        <span class="link-none">No copy is stored.</span>
+      }
     }
   }
 </div>
+
+<!-- the files of a copy or of the linked directory: those shared from above, then the directory's own -->
+<ng-template #topologyFiles let-topology let-empty="empty">
+  @if (!contentsIncluded(topology)) {
+    <p class="help">
+      File contents are shown only to the MSEL's owners and editors, and to
+      users who can edit all MSELs.
+    </p>
+  }
+  <mat-accordion class="copy-files" multi>
+    @for (file of copyFiles(topology); track file.path) {
+      <mat-expansion-panel [disabled]="!contentsIncluded(topology)">
+        <mat-expansion-panel-header>
+          <mat-panel-title class="file-path">{{ file.path }}</mat-panel-title>
+          @if (file.note) {
+            <mat-panel-description>{{ file.note }}</mat-panel-description>
+          }
+        </mat-expansion-panel-header>
+        <ng-template matExpansionPanelContent>
+          <pre class="file-content">{{ file.content }}</pre>
+        </ng-template>
+      </mat-expansion-panel>
+    } @empty {
+      <span class="link-none">{{ empty }}</span>
+    }
+  </mat-accordion>
+</ng-template>

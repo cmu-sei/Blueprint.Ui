@@ -28,10 +28,6 @@
   margin-right: 16px;
 }
 
-.change-span {
-  color: orangered;
-}
-
 .content-area {
   display: flex;
   flex-direction: column;
@@ -84,4 +80,19 @@
 
 .link-none {
   color: var(--mat-sys-on-surface-variant);
+}
+
+.section-title {
+  font-size: 1rem;
+  font-weight: 500;
+  margin: 16px 0 0;
+}
+
+.help {
+  color: var(--mat-sys-on-surface-variant);
+  margin: 0;
+}
+
+.warning {
+  color: var(--mat-sys-error);
 }

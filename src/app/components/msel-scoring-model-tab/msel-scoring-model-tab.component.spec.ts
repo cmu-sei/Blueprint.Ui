@@ -35,6 +35,10 @@ import { permissionApiStubs } from 'src/app/test-utils/mock-permission-data.serv
 import { renderComponent } from 'src/app/test-utils/render-component';
 import { CITE_ACCESS_DENIED } from 'src/app/utilities/cite-access';
 import { MselScoringModelComponent } from '../msel-scoring-model/msel-scoring-model.component';
+import {
+  MselScoringModelEditorComponent,
+  ScoringModelMove,
+} from '../msel-scoring-model-editor/msel-scoring-model-editor.component';
 import { MselScoringModelTabComponent } from './msel-scoring-model-tab.component';
 
 @Component({ selector: 'app-msel-scoring-model', template: '' })
@@ -43,13 +47,27 @@ class MselScoringModelStub {
   readonly scoringModel = input<MselScoringModel | null>(null);
   readonly canEdit = input<boolean>(false);
   readonly citeScoringModels = input<ScoringModel[]>([]);
+  readonly initialStartFrom = input('');
   readonly scoringModelChange = output<MselScoringModel | null>();
   readonly discarded = output<void>();
   dirty = false;
   isDirty = () => this.dirty;
 }
 
+// the linked CITE model, shown read-only
+@Component({ selector: 'app-msel-scoring-model-editor', template: '' })
+class MselScoringModelEditorStub {
+  readonly model = input<MselScoringModel>(undefined);
+  readonly moves = input<ScoringModelMove[]>([]);
+  readonly canEdit = input(false);
+}
+
 const ME = 'user-me';
+const LINKED: MselScoringModel = {
+  mselId: 'msel-1',
+  description: 'Project Lagoon Questions by Move',
+  categories: [],
+};
 const AUTHORED: MselScoringModel = {
   mselId: 'msel-1',
   description: 'Harbor Questions',
@@ -101,6 +119,8 @@ async function renderTab(
     mselExtra?: Partial<Msel>;
     authored?: MselScoringModel | null;
     citeModels?: ScoringModel[];
+    // what reading the linked CITE model answers: a model, or the error CITE's refusal gives
+    linked?: MselScoringModel | HttpErrorResponse;
   } = {},
 ) {
   const {
@@ -109,12 +129,18 @@ async function renderTab(
     mselExtra = {},
     authored = null,
     citeModels = CITE_MODELS,
+    linked = LINKED,
   } = overrides;
   const citeApi = {
     getScoringModels: vi.fn(() => of(structuredClone(citeModels))),
   } satisfies ApiStub<CiteService>;
   const scoringModelApi = {
     getMselScoringModel: vi.fn(() => of(structuredClone(authored))),
+    getMselLinkedScoringModel: vi.fn(() =>
+      linked instanceof HttpErrorResponse
+        ? throwError(() => linked)
+        : of(structuredClone(linked)),
+    ),
     deleteMselScoringModel: vi.fn(() => of<unknown>(null)),
     // the API answers the MSEL as the link left it
     linkMselScoringModel: vi.fn((_id: string, body: MselScoringModelLink) =>
@@ -134,6 +160,10 @@ async function renderTab(
   const rendered = await renderComponent(MselScoringModelTabComponent, {
     childStubs: [
       { replace: MselScoringModelComponent, with: MselScoringModelStub },
+      {
+        replace: MselScoringModelEditorComponent,
+        with: MselScoringModelEditorStub,
+      },
     ],
     providers: [
       {
@@ -169,10 +199,13 @@ async function renderTab(
 const authoredChild = (fixture: ComponentFixture<unknown>) =>
   fixture.debugElement.query(By.directive(MselScoringModelStub))
     ?.componentInstance as MselScoringModelStub;
-const linkRadio = () =>
-  screen.getByRole('radio', { name: 'Link a CITE scoring model' });
+const linkedEditor = (fixture: ComponentFixture<unknown>) =>
+  fixture.debugElement.query(By.directive(MselScoringModelEditorStub))
+    ?.componentInstance as MselScoringModelEditorStub;
+const linkRadio = () => screen.getByRole('radio', { name: 'Link to CITE' });
 const authorRadio = () =>
-  screen.getByRole('radio', { name: 'Author it in Blueprint' });
+  screen.getByRole('radio', { name: 'Store in Blueprint' });
+const linkButton = () => screen.getByRole('button', { name: 'Link' });
 const linkSelect = (fixture: ComponentFixture<unknown>) =>
   TestbedHarnessEnvironment.loader(fixture).getHarness(
     MatSelectHarness.with({ ancestor: '.link-select' }),
@@ -180,7 +213,7 @@ const linkSelect = (fixture: ComponentFixture<unknown>) =>
 
 describe('MselScoringModelTabComponent', () => {
   /**
-   * Verifies: a MSEL with its own scoring model opens on Author it in Blueprint, with the model, its numbers as numbers, and the CITE templates to copy handed to the editor.
+   * Verifies: a MSEL with its own scoring model opens on Store in Blueprint, with the model, its numbers as numbers, and the CITE templates to copy handed to the editor.
    * Interacts with: MselScoringModelService.getMselScoringModel (stub), CiteService.getScoringModels (stub), app-msel-scoring-model (stub) inputs.
    * Data: MSEL role Owner; a pending MSEL with the authored model Harbor Questions; CITE_MODELS, one of which belongs to an evaluation.
    */
@@ -201,20 +234,28 @@ describe('MselScoringModelTabComponent', () => {
       'cite-2',
     ]);
     expect(
-      screen.queryByRole('button', { name: 'Save Changes' }),
+      screen.queryByRole('button', { name: /Link|Save Changes/ }),
     ).not.toBeInTheDocument();
   });
 
   /**
-   * Verifies: a MSEL without its own model opens on Link a CITE scoring model, offering CITE's templates and no editor.
-   * Interacts with: the source radio group, the CITE Scoring Model select (MatSelectHarness).
+   * Verifies: a MSEL with no scoring model of either kind, a new one included, is stored in Blueprint, with no model to start
+   * from yet, and Link to CITE offers CITE's templates behind a Link button that waits for one.
+   * Interacts with: the source radio group, app-msel-scoring-model (stub), the CITE Scoring Model select (MatSelectHarness).
    * Data: MSEL role Owner; a pending MSEL with no scoring model of either kind; CITE_MODELS.
    */
-  it('offers the CITE scoring models to link when none is authored', async () => {
-    const { fixture } = await renderTab();
+  it('stores a MSEL with no scoring model in Blueprint, and offers CITE models to link', async () => {
+    const { fixture, scoringModelApi } = await renderTab();
 
-    expect(linkRadio()).toBeChecked();
+    expect(authorRadio()).toBeChecked();
+    expect(authoredChild(fixture).scoringModel()).toBeNull();
+    expect(authoredChild(fixture).initialStartFrom()).toBe('');
+    expect(scoringModelApi.getMselLinkedScoringModel).not.toHaveBeenCalled();
+    await userEvent.setup().click(linkRadio());
+    fixture.detectChanges();
+
     expect(authoredChild(fixture)).toBeUndefined();
+    expect(linkButton()).toBeDisabled();
     const select = await linkSelect(fixture);
     await select.open();
     expect(
@@ -223,24 +264,24 @@ describe('MselScoringModelTabComponent', () => {
   });
 
   /**
-   * Verifies: the choice is held until Save Changes, which sends only the chosen model to the link endpoint, not the whole MSEL, and the MSEL the API answers replaces the one in the store.
-   * Interacts with: the CITE Scoring Model select, Save Changes, MselScoringModelService.linkMselScoringModel (stub), MselService.updateMsel (stub), MselStore.
+   * Verifies: the choice is held until Link, which sends only the chosen model to the link endpoint, not the whole MSEL, the MSEL
+   * the API answers replaces the one in the store, and the tab then shows the linked model.
+   * Interacts with: the CITE Scoring Model select, Link, MselScoringModelService.linkMselScoringModel (stub), MselService.updateMsel (stub), MselStore.
    * Data: MSEL role Owner; a pending MSEL with no linked model; NCISS chosen.
    */
   it('saves the linked model through the link endpoint', async () => {
     const { fixture, mselApi, scoringModelApi } = await renderTab();
     const user = userEvent.setup();
-    expect(screen.getByRole('button', { name: 'Save Changes' })).toBeDisabled();
+    await user.click(linkRadio());
+    fixture.detectChanges();
 
     const select = await linkSelect(fixture);
     await select.open();
     await select.clickOptions({ text: 'NCISS' });
     fixture.detectChanges();
-    expect(
-      screen.getByText('Changes have not been saved!'),
-    ).toBeInTheDocument();
+    expect(fixture.componentInstance.hasPendingChanges()).toBe(true);
     expect(scoringModelApi.linkMselScoringModel).not.toHaveBeenCalled();
-    await user.click(screen.getByRole('button', { name: 'Save Changes' }));
+    await user.click(linkButton());
     fixture.detectChanges();
 
     expect(
@@ -253,9 +294,12 @@ describe('MselScoringModelTabComponent', () => {
       TestBed.inject(MselStore).getValue().entities['msel-1']
         .citeScoringModelId,
     ).toBe('cite-2');
-    expect(
-      screen.queryByText('Changes have not been saved!'),
-    ).not.toBeInTheDocument();
+    expect(fixture.componentInstance.hasPendingChanges()).toBe(false);
+    expect(linkRadio()).toBeChecked();
+    expect(linkButton()).toBeDisabled();
+    expect(scoringModelApi.getMselLinkedScoringModel).toHaveBeenCalledWith(
+      'msel-1',
+    );
   });
 
   /**
@@ -265,6 +309,8 @@ describe('MselScoringModelTabComponent', () => {
    */
   it('reloads an authored model unless edits are unsaved', async () => {
     const { fixture, scoringModelApi } = await renderTab();
+    await userEvent.setup().click(linkRadio());
+    fixture.detectChanges();
     const changed = TestBed.inject(MselDataService).scoringModelChanged$;
     const loads = scoringModelApi.getMselScoringModel.mock.calls.length;
 
@@ -273,6 +319,11 @@ describe('MselScoringModelTabComponent', () => {
       loads + 1,
     );
 
+    // nothing is linked or authored, so the reload stores the MSEL in Blueprint again; the planner links once more
+    fixture.detectChanges();
+    expect(authorRadio()).toBeChecked();
+    await userEvent.setup().click(linkRadio());
+    fixture.detectChanges();
     const select = await linkSelect(fixture);
     await select.open();
     await select.clickOptions({ text: 'NCISS' });
@@ -281,9 +332,7 @@ describe('MselScoringModelTabComponent', () => {
     expect(scoringModelApi.getMselScoringModel.mock.calls.length).toBe(
       loads + 1,
     );
-    expect(
-      screen.getByText('Changes have not been saved!'),
-    ).toBeInTheDocument();
+    expect(fixture.componentInstance.hasPendingChanges()).toBe(true);
 
     // the MSEL loaded again while the link is unsaved takes what else changed, and keeps the planner's choice
     const tab = fixture.componentInstance as unknown as {
@@ -298,9 +347,7 @@ describe('MselScoringModelTabComponent', () => {
     fixture.detectChanges();
     expect(tab.msel.description).toBe('Reloaded');
     expect(tab.msel.citeScoringModelId).toBe(chosen);
-    expect(
-      screen.getByText('Changes have not been saved!'),
-    ).toBeInTheDocument();
+    expect(fixture.componentInstance.hasPendingChanges()).toBe(true);
 
     // once the edit is cancelled, the model authored meanwhile is loaded
     tab.cancelChanges();
@@ -335,14 +382,16 @@ describe('MselScoringModelTabComponent', () => {
   });
 
   /**
-   * Verifies: choosing -- None -- clears the link, sent as null.
-   * Interacts with: the CITE Scoring Model select, Save Changes, MselScoringModelService.linkMselScoringModel (stub).
+   * Verifies: choosing -- None -- over a link turns Link into Unlink, which clears the link, sent as null, and leaves the
+   * MSEL storing its scoring model in Blueprint.
+   * Interacts with: the CITE Scoring Model select, Unlink, MselScoringModelService.linkMselScoringModel (stub).
    * Data: MSEL role Owner; a pending MSEL linked to cite-1; -- None -- chosen.
    */
-  it('clears the link', async () => {
+  it('unlinks with None', async () => {
     const { fixture, scoringModelApi } = await renderTab({
       mselExtra: { citeScoringModelId: 'cite-1' },
     });
+    expect(linkRadio()).toBeChecked();
 
     const select = await linkSelect(fixture);
     await select.open();
@@ -350,11 +399,13 @@ describe('MselScoringModelTabComponent', () => {
     fixture.detectChanges();
     await userEvent
       .setup()
-      .click(screen.getByRole('button', { name: 'Save Changes' }));
+      .click(screen.getByRole('button', { name: 'Unlink' }));
+    fixture.detectChanges();
 
     expect(
       scoringModelApi.linkMselScoringModel,
     ).toHaveBeenCalledExactlyOnceWith('msel-1', { citeScoringModelId: null });
+    expect(authorRadio()).toBeChecked();
   });
 
   /**
@@ -364,6 +415,8 @@ describe('MselScoringModelTabComponent', () => {
    */
   it('explains in a dialog when CITE refuses the link', async () => {
     const { fixture, scoringModelApi, confirm } = await renderTab();
+    await userEvent.setup().click(linkRadio());
+    fixture.detectChanges();
     const reason =
       'You can view the CITE scoring model "NCISS" only as a participant, without its equations and weights.';
     scoringModelApi.linkMselScoringModel.mockReturnValueOnce(
@@ -380,17 +433,14 @@ describe('MselScoringModelTabComponent', () => {
     await select.open();
     await select.clickOptions({ text: 'NCISS' });
     fixture.detectChanges();
-    await userEvent
-      .setup()
-      .click(screen.getByRole('button', { name: 'Save Changes' }));
+    await userEvent.setup().click(linkButton());
     fixture.detectChanges();
 
     expect(confirm).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ title: 'CITE Access Denied', message: reason }),
     );
-    expect(
-      screen.getByText('Changes have not been saved!'),
-    ).toBeInTheDocument();
+    expect(fixture.componentInstance.hasPendingChanges()).toBe(true);
+    expect(linkButton()).toBeEnabled();
     expect(
       TestBed.inject(MselStore).getValue().entities['msel-1']
         .citeScoringModelId,
@@ -398,11 +448,13 @@ describe('MselScoringModelTabComponent', () => {
   });
 
   /**
-   * Verifies: a link chosen and not saved is dropped on choosing to author, which replaces the link, so leaving the tab asks about nothing.
-   * Interacts with: the CITE Scoring Model select, the source radio group, hasPendingChanges.
-   * Data: MSEL role Owner; a pending MSEL linked to cite-1; NCISS chosen, then Author it in Blueprint.
+   * Verifies: choosing Store in Blueprint ends the link at once, drops a link chosen and not saved, so leaving the tab asks
+   * about nothing, and starts the authored model's Start From on the CITE model that was linked.
+   * Interacts with: the CITE Scoring Model select, the source radio group, MselScoringModelService.linkMselScoringModel (stub),
+   * app-msel-scoring-model (stub) initialStartFrom, hasPendingChanges.
+   * Data: MSEL role Owner; a pending MSEL linked to cite-1; NCISS chosen, then Store in Blueprint.
    */
-  it('drops an unsaved link when the planner chooses to author', async () => {
+  it('unlinks at once on Store in Blueprint, starting from the linked model', async () => {
     const { fixture, scoringModelApi } = await renderTab({
       mselExtra: { citeScoringModelId: 'cite-1' },
     });
@@ -416,17 +468,20 @@ describe('MselScoringModelTabComponent', () => {
     fixture.detectChanges();
 
     expect(fixture.componentInstance.hasPendingChanges()).toBe(false);
-    expect(fixture.componentInstance.msel.citeScoringModelId).toBe('cite-1');
-    expect(scoringModelApi.linkMselScoringModel).not.toHaveBeenCalled();
+    expect(
+      scoringModelApi.linkMselScoringModel,
+    ).toHaveBeenCalledExactlyOnceWith('msel-1', { citeScoringModelId: null });
+    expect(authorRadio()).toBeChecked();
+    expect(authoredChild(fixture).initialStartFrom()).toBe('cite:cite-1');
   });
 
   /**
-   * Verifies: Cancel Changes puts the saved link back without saving.
-   * Interacts with: the CITE Scoring Model select, Cancel Changes, MselService.updateMsel (stub).
-   * Data: MSEL role Owner; a pending MSEL linked to cite-1; NCISS chosen, then cancelled.
+   * Verifies: Link waits for a choice other than the linked model, and there are no Save Changes or Cancel Changes buttons.
+   * Interacts with: the CITE Scoring Model select, Link.
+   * Data: MSEL role Owner; a pending MSEL linked to cite-1; NCISS chosen, then cite-1 again.
    */
-  it('cancels an unsaved link', async () => {
-    const { fixture, mselApi } = await renderTab({
+  it('enables Link only for another model', async () => {
+    const { fixture } = await renderTab({
       mselExtra: { citeScoringModelId: 'cite-1' },
     });
 
@@ -434,37 +489,40 @@ describe('MselScoringModelTabComponent', () => {
     expect(await select.getValueText()).toBe(
       'Project Lagoon Questions by Move',
     );
+    expect(linkButton()).toBeDisabled();
     await select.open();
     await select.clickOptions({ text: 'NCISS' });
     fixture.detectChanges();
-    await userEvent
-      .setup()
-      .click(screen.getByRole('button', { name: 'Cancel Changes' }));
+    expect(linkButton()).toBeEnabled();
+    await select.open();
+    await select.clickOptions({ text: 'Project Lagoon Questions by Move' });
     fixture.detectChanges();
 
-    expect(mselApi.updateMsel).not.toHaveBeenCalled();
-    expect(await select.getValueText()).toBe(
-      'Project Lagoon Questions by Move',
-    );
-    expect(fixture.componentInstance.hasPendingChanges()).toBe(false);
+    expect(linkButton()).toBeDisabled();
+    expect(
+      screen.queryByRole('button', { name: /Save Changes|Cancel Changes/ }),
+    ).not.toBeInTheDocument();
   });
 
   /**
-   * Verifies: choosing Author it in Blueprint opens the editor with no model, for the planner to start one.
-   * Interacts with: the source radio group, app-msel-scoring-model (stub).
-   * Data: MSEL role Owner; a pending MSEL with no scoring model.
+   * Verifies: going back to Store in Blueprint with nothing linked opens the editor with no model, Start From on None, and
+   * saves nothing.
+   * Interacts with: the source radio group, app-msel-scoring-model (stub), MselScoringModelService.linkMselScoringModel (stub).
+   * Data: MSEL role Owner; a pending MSEL with no scoring model; Link to CITE, then Store in Blueprint.
    */
-  it('opens the editor when the planner chooses to author', async () => {
-    const { fixture } = await renderTab();
+  it('goes back to storing without saving when nothing is linked', async () => {
+    const { fixture, scoringModelApi } = await renderTab();
+    const user = userEvent.setup();
 
-    await userEvent.setup().click(authorRadio());
+    await user.click(linkRadio());
+    fixture.detectChanges();
+    await user.click(authorRadio());
     fixture.detectChanges();
 
     expect(authoredChild(fixture).scoringModel()).toBeNull();
     expect(authoredChild(fixture).canEdit()).toBe(true);
-    expect(
-      screen.queryByRole('button', { name: 'Save Changes' }),
-    ).not.toBeInTheDocument();
+    expect(authoredChild(fixture).initialStartFrom()).toBe('');
+    expect(scoringModelApi.linkMselScoringModel).not.toHaveBeenCalled();
   });
 
   /**
@@ -496,7 +554,8 @@ describe('MselScoringModelTabComponent', () => {
   });
 
   /**
-   * Verifies: declining the confirmation keeps the authored model and its choice.
+   * Verifies: while the confirmation is open the CITE list shows and the authored model is hidden, and declining keeps the
+   * authored model in the same editor, so unsaved edits survive.
    * Interacts with: CrucibleDialogService.confirm (stub, declines once), MselScoringModelService.deleteMselScoringModel (stub).
    * Data: MSEL role Owner; a pending MSEL with the authored model Harbor Questions.
    */
@@ -510,13 +569,25 @@ describe('MselScoringModelTabComponent', () => {
       afterClosed: () => declined.asObservable(),
     } as MatDialogRef<unknown, boolean>);
 
+    const editor = authoredChild(fixture);
     await userEvent.setup().click(linkRadio());
     fixture.detectChanges();
+
+    // while the planner decides, the CITE list shows and the authored model waits, hidden, not removed
+    expect(fixture.debugElement.query(By.css('.link-row'))).not.toBeNull();
+    expect(authoredChild(fixture)).toBe(editor);
+    expect(
+      fixture.debugElement.query(By.directive(MselScoringModelStub))
+        .nativeElement.parentElement.hidden,
+    ).toBe(true);
     declined.next(false);
     fixture.detectChanges();
 
     expect(scoringModelApi.deleteMselScoringModel).not.toHaveBeenCalled();
     expect(authorRadio()).toBeChecked();
+    // the same editor, so its unsaved edits are kept
+    expect(authoredChild(fixture)).toBe(editor);
+    expect(fixture.debugElement.query(By.css('.link-row'))).toBeNull();
     expect(authoredChild(fixture).scoringModel().description).toBe(
       'Harbor Questions',
     );
@@ -564,8 +635,9 @@ describe('MselScoringModelTabComponent', () => {
       screen.getByText('Project Lagoon Questions by Move'),
     ).toBeInTheDocument();
     expect(
-      screen.queryByRole('button', { name: 'Save Changes' }),
+      screen.queryByRole('button', { name: /Link|Save Changes/ }),
     ).not.toBeInTheDocument();
+    expect(linkedEditor(fixture).canEdit()).toBe(false);
   });
 
   /**
@@ -615,6 +687,49 @@ describe('MselScoringModelTabComponent', () => {
     expect(
       screen.getByText('Project Lagoon Questions by Move'),
     ).toBeInTheDocument();
+  });
+
+  /**
+   * Verifies: a linked CITE model is read from CITE and shown read-only under the link, in the editor with editing off.
+   * Interacts with: MselScoringModelService.getMselLinkedScoringModel (stub), app-msel-scoring-model-editor (stub).
+   * Data: MSEL role Owner; a pending MSEL linked to cite-1, which reads as Project Lagoon Questions by Move.
+   */
+  it('shows the linked model read-only', async () => {
+    const { fixture, scoringModelApi } = await renderTab({
+      mselExtra: { citeScoringModelId: 'cite-1' },
+    });
+
+    expect(scoringModelApi.getMselLinkedScoringModel).toHaveBeenCalledWith(
+      'msel-1',
+    );
+    expect(
+      screen.getByRole('heading', { name: 'Linked Scoring Model' }),
+    ).toBeInTheDocument();
+    const editor = linkedEditor(fixture);
+    expect(editor.model().description).toBe('Project Lagoon Questions by Move');
+    expect(editor.canEdit()).toBe(false);
+    expect(authoredChild(fixture)).toBeUndefined();
+  });
+
+  /**
+   * Verifies: when CITE will not answer the linked model, the tab says why in its place.
+   * Interacts with: MselScoringModelService.getMselLinkedScoringModel (stub, 403 with a detail).
+   * Data: MSEL role Owner; a pending MSEL linked to cite-1 that the user cannot view in CITE.
+   */
+  it('says why the linked model cannot be shown', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { fixture } = await renderTab({
+      mselExtra: { citeScoringModelId: 'cite-1' },
+      linked: new HttpErrorResponse({
+        status: 403,
+        error: { detail: 'You cannot view this scoring model in CITE.' },
+      }),
+    });
+
+    expect(
+      screen.getByText('You cannot view this scoring model in CITE.'),
+    ).toBeInTheDocument();
+    expect(linkedEditor(fixture)).toBeUndefined();
   });
 
   /**

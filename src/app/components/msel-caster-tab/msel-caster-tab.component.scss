@@ -28,10 +28,6 @@
   margin-right: 16px;
 }
 
-.change-span {
-  color: orangered;
-}
-
 .content-area {
   display: flex;
   flex-direction: column;
@@ -127,4 +123,27 @@
 
 .copy-details .link-guid {
   justify-self: start;
+}
+
+// link or store, as the Scoring Model tab chooses
+.source-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+// what to store, and the button that stores it; the field grows with its hint, so the button keeps to its top
+.start-row {
+  display: flex;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 12px;
+
+  > button {
+    margin-top: 10px;
+  }
+}
+
+.start-from {
+  min-width: 320px;
 }

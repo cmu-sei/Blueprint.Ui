@@ -1,0 +1,19 @@
+// Copyright 2026 Carnegie Mellon University. All Rights Reserved.
+// Released under a MIT (SEI)-style license. See LICENSE.md in the
+// project root for license information.
+
+// the checkboxes, one to a line
+.choices {
+  display: flex;
+  flex-direction: column;
+}
+
+.hint {
+  color: var(--mat-sys-on-surface-variant);
+  margin: 0 0 0 40px;
+}
+
+// deleting teams deletes more than the dialog lists
+.warning {
+  color: var(--mat-sys-error);
+}
