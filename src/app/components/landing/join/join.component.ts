@@ -54,13 +54,13 @@ export class JoinComponent implements OnDestroy, OnInit {
   joinMselList: Msel[] = [];
   joiningMselId = '';
   imageFilePath = '';
-  topbarText = 'Join Event';
+  topbarText = 'Join Events';
   hideTopbar = false;
   topbarColor = '#ef3a47';
   topbarTextColor = '#FFFFFF';
   topbarImage = this.settingsService.settings.AppTopBarImage;
   TopbarView = TopbarView;
-  appTitle = 'Join Event';
+  appTitle = 'Join Events';
   joinStatus: { [id: string]: string } = {};
   isJoined: { [id: string]: boolean } = {};
   showChoices = false;

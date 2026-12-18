@@ -78,6 +78,8 @@ export class AssessorPageComponent implements OnDestroy, OnInit {
   topbarTextBase = 'Set AppTopBarText in Settings';
   topbarText = 'blank';
   appTitle = '';
+  // the tab title on the list of events, like the dashboard card's label; an open MSEL's tab names the MSEL
+  private readonly listTitle = 'Assess Events';
   userMselRole: UserMselRole | null = null;
   canEditAssessorPage = false;
   canViewAssessorPage = false;
@@ -87,12 +89,20 @@ export class AssessorPageComponent implements OnDestroy, OnInit {
   private canEditMsels = false;
 
   constructor() {
+    // read before the subscriptions below, which can emit at once and build the open MSEL's title from these
+    this.appTitle =
+      this.settingsService.settings.AppTitle || 'Set AppTitle in Settings';
+    this.topbarTextBase =
+      this.settingsService.settings.AppTopBarText || this.topbarTextBase;
+    this.topbarText = this.topbarTextBase;
     this.activatedRoute.queryParamMap
       .pipe(takeUntil(this.unsubscribe$))
       .subscribe((params) => {
         this.topbarText = this.topbarTextBase;
         const mselId = params.get('msel');
         if (mselId && this.selectedMselId !== mselId) {
+          // set first: setActive emits a cached MSEL at once, and only the open MSEL names the tab
+          this.selectedMselId = mselId;
           this.mselDataService.loadById(mselId);
           this.mselDataService.setActive(mselId);
           this.moveDataService.loadByMsel(mselId);
@@ -102,10 +112,10 @@ export class AssessorPageComponent implements OnDestroy, OnInit {
           this.dataValueDataService.loadByMsel(mselId);
           this.scenarioEventDataService.loadByMsel(mselId);
           this.userMselRoleDataService.loadByMsel(mselId);
-          this.selectedMselId = mselId;
         } else if (!mselId) {
           // Back to the list of events to assess.
           this.selectedMselId = '';
+          this.titleService.setTitle(this.listTitle);
           this.updateRolePermissions();
         }
       });
@@ -116,20 +126,17 @@ export class AssessorPageComponent implements OnDestroy, OnInit {
         if (msel) {
           this.msel = msel;
           this.updateRolePermissions();
-          const prefix = this.appTitle + ' - ';
-          this.topbarText = prefix + msel.name;
-          this.titleService.setTitle(prefix + msel.name);
+          // Only the MSEL the page is open on names the tab: on the list, a stale active MSEL, or one whose load
+          // finishes after going back, must not replace the list's title.
+          if (msel.id === this.selectedMselId) {
+            const prefix = this.appTitle + ' - ';
+            this.topbarText = prefix + msel.name;
+            this.titleService.setTitle(prefix + msel.name);
+          }
         } else {
           this.msel = { name: '' };
         }
       });
-
-    this.appTitle =
-      this.settingsService.settings.AppTitle || 'Set AppTitle in Settings';
-    this.titleService.setTitle(this.appTitle);
-    this.topbarTextBase =
-      this.settingsService.settings.AppTopBarText || this.topbarTextBase;
-    this.topbarText = this.topbarTextBase;
   }
 
   ngOnInit() {

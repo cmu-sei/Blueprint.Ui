@@ -4,6 +4,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { Component, input, output, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { ActivatedRoute, Params, Router, UrlTree } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
@@ -139,6 +140,20 @@ describe('JoinComponent', () => {
       screen.getByRole('heading', { name: 'Exercise Alpha' }),
     ).toBeInTheDocument();
     expect(screen.getByTitle('Join Exercise Alpha')).toBeInTheDocument();
+  });
+
+  /**
+   * Verifies: the page's top bar and browser tab say Join Events, plural like the dashboard's other cards.
+   * Interacts with: Title (document.title), the top bar's title input (TopbarStub).
+   * Data: one joinable MSEL.
+   */
+  it('titles the page and its tab Join Events', async () => {
+    const { fixture } = await renderJoin();
+
+    expect(document.title).toBe('Join Events');
+    const topbar = fixture.debugElement.query(By.directive(TopbarStub))
+      .componentInstance as TopbarStub;
+    expect(topbar.title()).toBe('Join Events');
   });
 
   /**
