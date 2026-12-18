@@ -60,6 +60,11 @@ export class PlayerApplicationEditDialogComponent {
     'casterWorkspaceId',
     'blueprintMselId',
     'theme',
+    // Player's own, which Blueprint passes on for Player to fill in; its application templates use them
+    'viewId',
+    'viewName',
+    'teamId',
+    'teamName',
   ];
 
   savePlayerApplication(which: string) {

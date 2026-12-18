@@ -140,6 +140,17 @@ describe('PlayerApplicationEditDialogComponent', () => {
       label: 'an icon using {vmUrl}',
       overrides: { icon: '{vmUrl}/assets/icon.png' },
     },
+    // Player's own placeholders, which Player fills in; its application templates use them
+    {
+      label: "a URL using Player's {viewId}",
+      overrides: { url: 'http://localhost:4303/views/{viewId}?{theme}' },
+    },
+    {
+      label: "a URL using Player's {viewName}, {teamId} and {teamName}",
+      overrides: {
+        url: 'https://mail.example.com/{viewName}/{teamId}?team={teamName}',
+      },
+    },
   ])('saves $label', async ({ overrides }) => {
     const { data, results } = await renderPlayerApplicationEditDialog(
       dialogData(overrides),
@@ -171,6 +182,22 @@ describe('PlayerApplicationEditDialogComponent', () => {
     expect(
       screen.getByText(
         '{citeEvaluationId}, {galleryExhibitId}, {playerViewId}, {casterWorkspaceId}, {blueprintMselId}',
+        { exact: false },
+      ),
+    ).toBeInTheDocument();
+  });
+
+  /**
+   * Verifies: the help text lists Player's own variables, which Player fills in.
+   * Interacts with: the dialog template.
+   * Data: application Mail.
+   */
+  it("lists Player's own variables", async () => {
+    await renderPlayerApplicationEditDialog();
+
+    expect(
+      screen.getByText(
+        'Filled in by Player: {viewId}, {viewName}, {teamId}, {teamName}',
         { exact: false },
       ),
     ).toBeInTheDocument();
