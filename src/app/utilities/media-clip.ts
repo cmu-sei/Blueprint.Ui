@@ -1099,7 +1099,9 @@ export function browserMedia(): MediaEnv {
                 width: job.width,
                 height: job.height,
               });
-        const g = canvas.getContext('2d');
+        // either canvas gives a 2D context; said outright, since getContext on the union of the two can resolve to
+        // every kind of context, which an incremental compile (the dev server's) sometimes does
+        const g = canvas.getContext('2d') as CanvasDrawingContext;
         const frames = Math.ceil((pcm.length / RATE) * job.fps);
         for (let i = 0; i < frames && !failure; i++) {
           const t = i / job.fps;
