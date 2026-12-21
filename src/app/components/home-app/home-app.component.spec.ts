@@ -64,6 +64,23 @@ class MselStub {
   readonly deleteThisMsel = output<string>();
 }
 
+// The permissions that open a section of the Administration page; the home page offers Administration only for these.
+const ADMIN_SECTION_PERMISSIONS: SystemPermission[] = [
+  SystemPermission.ViewUnits,
+  SystemPermission.ViewDataFields,
+  SystemPermission.ViewInjectTypes,
+  SystemPermission.ViewCatalogs,
+  SystemPermission.ViewOrganizations,
+  SystemPermission.ViewGalleryCards,
+  SystemPermission.ViewCiteActions,
+  SystemPermission.ViewCiteDuties,
+  SystemPermission.ViewPlayerApplications,
+  SystemPermission.ViewCompetencyFrameworks,
+  SystemPermission.ViewUsers,
+  SystemPermission.ViewRoles,
+  SystemPermission.ViewGroups,
+];
+
 const MSEL_PERMISSIONS = [
   SystemPermission.CreateMsels,
   SystemPermission.ViewMsels,
@@ -185,6 +202,37 @@ describe('HomeAppComponent', () => {
   });
 
   /**
+   * Verifies: the list's browser tab is titled Manage Events, like the dashboard card, so it can be told from the
+   * other pages' tabs.
+   * Interacts with: Title (document.title).
+   * Data: no msel query parameter.
+   */
+  it('titles the list tab Manage Events', async () => {
+    await renderHome();
+    expect(document.title).toBe('Manage Events');
+  });
+
+  /**
+   * Verifies: an open MSEL's tab names the MSEL, and the tab goes back to Manage Events when that MSEL is deleted and
+   * the page returns to the list.
+   * Interacts with: Title (document.title), the real MselStore, Router.navigate (spy).
+   * Data: the page is opened for msel-2 (Cold Iron), which then arrives and is deleted.
+   */
+  it('titles the tab for the open MSEL and back to the list', async () => {
+    await renderHome({ mselId: 'msel-2' });
+    vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    const store = TestBed.inject(MselStore);
+
+    store.add({ id: 'msel-2', name: 'Cold Iron' });
+    store.setActive('msel-2');
+    // the test settings have no AppTitle, so the page's fallback prefixes the name
+    expect(document.title).toBe('Set AppTitle in Settings - Cold Iron');
+
+    store.remove('msel-2');
+    expect(document.title).toBe('Manage Events');
+  });
+
+  /**
    * Verifies: calling logout lets its rejected promise escape (current behavior).
    * Interacts with: ComnAuthService.logout, captureUnhandledRejections.
    * Data: logout rejects with a metadata request failure; no template calls this method.
@@ -225,24 +273,40 @@ describe('HomeAppComponent', () => {
   });
 
   /**
-   * Verifies: each non-MSEL system permission alone opens the Administration control.
+   * Verifies: each permission that opens an admin section opens the Administration control on its own.
    * Interacts with: real PermissionDataService over SystemPermissionsService, MselListStub input.
-   * Data: exactly one system permission not ending in Msels, with no broader grant.
+   * Data: exactly one of the 13 section permissions, with no broader grant.
+   */
+  it.each(ADMIN_SECTION_PERMISSIONS)(
+    'offers Administration with exactly %s',
+    async (permission) => {
+      const { fixture } = await renderHome({ permissions: [permission] });
+
+      expect(
+        screen.getByRole('button', { name: 'Administration' }),
+      ).toBeInTheDocument();
+      expect(child(fixture, MselListStub)?.canAccessAdminSection()).toBe(true);
+    },
+  );
+
+  /**
+   * Verifies: a permission that opens no admin section, such as ManageUnits alone, does not offer Administration, so the cog never leads to an empty page.
+   * Interacts with: real PermissionDataService over SystemPermissionsService, MselListStub input.
+   * Data: exactly one permission that is neither a MSEL permission nor a section permission.
    */
   it.each(
     Object.values(SystemPermission).filter(
       (permission) =>
         !permission.endsWith('Msels') &&
-        permission !== SystemPermission.UseAi &&
-        permission !== SystemPermission.ViewAiCosts,
+        !ADMIN_SECTION_PERMISSIONS.includes(permission),
     ),
-  )('offers Administration with exactly %s', async (permission) => {
+  )('hides Administration with exactly %s', async (permission) => {
     const { fixture } = await renderHome({ permissions: [permission] });
 
     expect(
-      screen.getByRole('button', { name: 'Administration' }),
-    ).toBeInTheDocument();
-    expect(child(fixture, MselListStub)?.canAccessAdminSection()).toBe(true);
+      screen.queryByRole('button', { name: 'Administration' }),
+    ).not.toBeInTheDocument();
+    expect(child(fixture, MselListStub)?.canAccessAdminSection()).toBe(false);
   });
 
   /**

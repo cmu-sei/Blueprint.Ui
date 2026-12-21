@@ -2,7 +2,7 @@
 // Released under a MIT (SEI)-style license. See LICENSE.md in the
 // project root for license information.
 import { Component, OnDestroy, OnInit, inject } from '@angular/core';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { Subject, combineLatest, of } from 'rxjs';
 import { take, takeUntil, catchError } from 'rxjs/operators';
 import {
@@ -29,7 +29,6 @@ import {
   facilitatableMsels,
 } from 'src/app/utilities/facilitator-msels';
 import { TopbarComponent } from '../../shared/top-bar/topbar.component';
-import { MatButton } from '@angular/material/button';
 import { MatIcon } from '@angular/material/icon';
 import { MatProgressSpinner } from '@angular/material/progress-spinner';
 
@@ -116,7 +115,7 @@ export const CAPABILITY_CARDS: CapabilityCard[] = [
   imports: [
     CrucibleLandingBackgroundDirective,
     TopbarComponent,
-    MatButton,
+    RouterLink,
     MatIcon,
     MatProgressSpinner,
   ],
@@ -281,10 +280,6 @@ export class DashboardComponent implements OnDestroy, OnInit {
   }
 
   topBarNavigate(url: string): void {
-    this.router.navigate([url]);
-  }
-
-  gotoUrl(url: string) {
     this.router.navigate([url]);
   }
 
