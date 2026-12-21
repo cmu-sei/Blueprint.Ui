@@ -104,6 +104,8 @@ export class FacilitatorPageComponent implements OnDestroy, OnInit {
   topbarTextBase = 'Set AppTopBarText in Settings';
   topbarText = 'blank';
   appTitle = '';
+  // the tab title on the list of events, like the dashboard card's label; an open MSEL's tab names the MSEL
+  private readonly listTitle = 'Facilitate Events';
   canViewFacilitatorPage = false;
   canFacilitatePage = false;
   // Whether the user may change which data fields the Facilitator View shows.
@@ -113,6 +115,10 @@ export class FacilitatorPageComponent implements OnDestroy, OnInit {
   private connected = false;
 
   constructor() {
+    // read before the subscriptions below, which can emit at once and build the open MSEL's title from these
+    this.appTitle = this.settings.AppTitle || 'Set AppTitle in Settings';
+    this.topbarTextBase = this.settings.AppTopBarText || this.topbarTextBase;
+    this.topbarText = this.topbarTextBase;
     this.activatedRoute.queryParamMap
       .pipe(takeUntil(this.unsubscribe$))
       .subscribe((params) => {
@@ -126,6 +132,7 @@ export class FacilitatorPageComponent implements OnDestroy, OnInit {
         } else if (!mselId) {
           // back to the list of exercises to facilitate
           this.selectedMselId = '';
+          this.titleService.setTitle(this.listTitle);
           // nor is the MSEL selected on the hub any longer, so others don't see this user there
           this.signalRService.clearPresence();
           this.updateRolePermissions();
@@ -142,18 +149,17 @@ export class FacilitatorPageComponent implements OnDestroy, OnInit {
         if (msel) {
           this.msel = msel;
           this.updateRolePermissions();
-          const prefix = this.appTitle + ' - ';
-          this.topbarText = prefix + msel.name;
-          this.titleService.setTitle(prefix + msel.name);
+          // Only the MSEL the page is open on names the tab: on the list, a stale active MSEL, or one whose load
+          // finishes after going back, must not replace the list's title.
+          if (msel.id === this.selectedMselId) {
+            const prefix = this.appTitle + ' - ';
+            this.topbarText = prefix + msel.name;
+            this.titleService.setTitle(prefix + msel.name);
+          }
         } else {
           this.msel = { name: '' };
         }
       });
-
-    this.appTitle = this.settings.AppTitle || 'Set AppTitle in Settings';
-    this.titleService.setTitle(this.appTitle);
-    this.topbarTextBase = this.settings.AppTopBarText || this.topbarTextBase;
-    this.topbarText = this.topbarTextBase;
   }
 
   ngOnInit() {

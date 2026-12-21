@@ -120,6 +120,21 @@ Released under a MIT (SEI)-style license. See LICENSE.md in the project root for
             </mat-form-field>
           </div>
 
+          <mat-form-field class="full-width">
+            <mat-label>Description</mat-label>
+            <textarea
+              matInput
+              rows="2"
+              [(ngModel)]="draft.description"
+              (ngModelChange)="touch()"
+              [disabled]="!canEdit()"
+            ></textarea>
+            <mat-hint
+              >Shown with the name on the MSEL's Tasks page, when participants
+              can run the task</mat-hint
+            >
+          </mat-form-field>
+
           @if (definition(draft)?.requiresVm) {
             <mat-form-field class="full-width">
               <mat-label>VM mask</mat-label>

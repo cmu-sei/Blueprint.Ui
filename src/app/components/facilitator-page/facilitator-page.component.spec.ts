@@ -3,7 +3,7 @@
 
 import { describe, it, expect, vi } from 'vitest';
 import { Component, input, output } from '@angular/core';
-import { ComponentFixture } from '@angular/core/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { ActivatedRoute, Params } from '@angular/router';
 import { MatIconModule } from '@angular/material/icon';
@@ -24,6 +24,7 @@ import {
   SystemPermissionsService,
   UserMselRole,
 } from 'src/app/generated/blueprint.api';
+import { MselStore } from 'src/app/data/msel/msel.store';
 import { PermissionDataService } from 'src/app/data/permission/permission-data.service';
 import { SignalRService } from 'src/app/services/signalr.service';
 import { activatedRouteStub } from 'src/app/test-utils/activated-route';
@@ -112,7 +113,7 @@ async function renderFacilitatorPage(
     SignalRService,
     'startConnection' | 'join' | 'selectMsel' | 'clearPresence'
   >;
-  const { route } = activatedRouteStub(queryParams);
+  const { route, setQueryParams } = activatedRouteStub(queryParams);
   const rendered = await renderComponent(FacilitatorPageComponent, {
     imports: [MatIconModule],
     childStubs: [
@@ -142,7 +143,14 @@ async function renderFacilitatorPage(
   });
   await rendered.fixture.whenStable();
   rendered.fixture.detectChanges();
-  return { ...rendered, apis, automationApi, executionApi, signalR };
+  return {
+    ...rendered,
+    apis,
+    automationApi,
+    executionApi,
+    signalR,
+    setQueryParams,
+  };
 }
 
 function view(
@@ -294,5 +302,70 @@ describe('FacilitatorPageComponent', () => {
     ).not.toBeNull();
     expect(view(fixture)).toBeUndefined();
     expect(apis.msel.getMsel).not.toHaveBeenCalled();
+  });
+
+  /**
+   * Verifies: the list's browser tab is titled Facilitate Events, like the dashboard card, so it can be told from the
+   * other pages' tabs; an open MSEL's tab names the MSEL, and going back to the list titles the tab Facilitate Events
+   * again.
+   * Interacts with: Title (document.title), ActivatedRoute query parameters (stub), the MSEL endpoints (stubs).
+   * Data: msel=msel-1 (Exercise Alpha), then no msel parameter; the Facilitator role.
+   */
+  it('titles the tab for the list and for the open exercise', async () => {
+    const { fixture, setQueryParams } = await renderFacilitatorPage({
+      myRoles: roles(MselRole.Facilitator),
+    });
+    // the test settings have no AppTitle, so the page's fallback prefixes the name
+    expect(document.title).toBe('Set AppTitle in Settings - Exercise Alpha');
+
+    setQueryParams({});
+    fixture.detectChanges();
+    expect(document.title).toBe('Facilitate Events');
+  });
+
+  /**
+   * Verifies: opened with no exercise chosen, the tab is titled Facilitate Events.
+   * Interacts with: Title (document.title).
+   * Data: no query parameters.
+   */
+  it('titles the list tab Facilitate Events', async () => {
+    await renderFacilitatorPage({ queryParams: {} });
+    expect(document.title).toBe('Facilitate Events');
+  });
+
+  /**
+   * Verifies: opening an MSEL the store already holds titles the tab with it straight away, without waiting for another
+   * emission.
+   * Interacts with: Title (document.title), the real MselStore, ActivatedRoute query parameters (stub).
+   * Data: the list, then msel=msel-1, which the store already holds; the Facilitator role.
+   */
+  it('titles the tab for an MSEL the store already has', async () => {
+    const { fixture, setQueryParams } = await renderFacilitatorPage({
+      myRoles: roles(MselRole.Facilitator),
+      queryParams: {},
+    });
+    TestBed.inject(MselStore).add({ id: 'msel-1', name: 'Exercise Alpha' });
+
+    setQueryParams({ msel: 'msel-1' });
+    fixture.detectChanges();
+
+    expect(document.title).toBe('Set AppTitle in Settings - Exercise Alpha');
+  });
+
+  /**
+   * Verifies: on the list, an MSEL that becomes active (one left active by another page, or one whose load finishes after
+   * going back) does not replace the list's tab title.
+   * Interacts with: Title (document.title), the real MselStore.
+   * Data: no query parameters; Exercise Bravo (msel-9) becomes active.
+   */
+  it('keeps the list tab title when another MSEL becomes active', async () => {
+    const { fixture } = await renderFacilitatorPage({ queryParams: {} });
+    const store = TestBed.inject(MselStore);
+
+    store.add({ id: 'msel-9', name: 'Exercise Bravo' });
+    store.setActive('msel-9');
+    fixture.detectChanges();
+
+    expect(document.title).toBe('Facilitate Events');
   });
 });

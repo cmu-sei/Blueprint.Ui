@@ -116,9 +116,9 @@ export class AssessorPageComponent implements OnDestroy, OnInit {
         } else if (!mselId) {
           // Back to the list of events to assess.
           this.selectedMselId = '';
+          this.titleService.setTitle(this.listTitle);
           // nor is the MSEL selected on the hub any longer, so others don't see this user there
           this.signalRService.clearPresence();
-          this.titleService.setTitle(this.listTitle);
           this.updateRolePermissions();
         }
       });

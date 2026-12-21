@@ -18,6 +18,7 @@ import { renderComponent } from 'src/app/test-utils/render-component';
 import {
   AutomationTaskDraft,
   newDraft,
+  toFields,
 } from 'src/app/utilities/automation-tasks';
 import { AutomationTaskListComponent } from './automation-task-list.component';
 
@@ -291,6 +292,30 @@ describe('AutomationTaskListComponent', () => {
   });
 
   /**
+   * Verifies: a task's description is set on its panel, and the save sends it.
+   * Interacts with: the Description field, toFields.
+   * Data: one notification with no description; one is typed.
+   */
+  it('sets the description the save sends', async () => {
+    const { drafts, changes } = await renderList([
+      notify('t-1', 'Notify Blue'),
+    ]);
+    const user = userEvent.setup();
+
+    await user.click(header(/1\. Notify Blue/));
+    await user.type(
+      screen.getByRole('textbox', { name: 'Description' }),
+      'Tells Blue Team that move 2 has begun',
+    );
+
+    expect(drafts[0].description).toBe('Tells Blue Team that move 2 has begun');
+    expect(toFields(drafts[0]).description).toBe(
+      'Tells Blue Team that move 2 has begun',
+    );
+    expect(changes.count).toBeGreaterThan(0);
+  });
+
+  /**
    * Verifies: read-only, there is no Add Task, Delete or drag handle, the fields are disabled, and Test Task is absent without the right to test.
    * Interacts with: canEdit, canTest.
    * Data: canEdit and canTest false; one notification.
@@ -304,6 +329,7 @@ describe('AutomationTaskListComponent', () => {
     ).not.toBeInTheDocument();
     await user.click(header(/1\. Notify Blue/));
     expect(screen.getByRole('textbox', { name: 'Name' })).toBeDisabled();
+    expect(screen.getByRole('textbox', { name: 'Description' })).toBeDisabled();
     expect(
       screen.queryByRole('button', { name: 'Delete task 1' }),
     ).not.toBeInTheDocument();

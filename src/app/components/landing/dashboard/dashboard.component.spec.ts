@@ -275,6 +275,8 @@ describe('DashboardComponent', () => {
     expect(card('JOIN')).not.toHaveAttribute('href');
     expect(card('ASSESS')).toHaveClass('disabled-card');
     expect(card('ASSESS')).not.toHaveAttribute('href');
+    expect(card('FACILITATE')).toHaveClass('disabled-card');
+    expect(card('FACILITATE')).not.toHaveAttribute('href');
     expect(screen.queryByText('NO ACCESS')).not.toBeInTheDocument();
     expect(
       screen.queryByText(/No accessible resources found/),
@@ -405,8 +407,8 @@ describe('DashboardComponent', () => {
   });
 
   /**
-   * Verifies: FACILITATE counts the running events whose Facilitator View the user can open, a read-only Editor's too, and links
-   * to /facilitate; an Evaluator's event does not count, and one not yet running only makes the card say so.
+   * Verifies: FACILITATE counts the running events whose Facilitator View the user can open, a read-only Editor's too, and is
+   * a link to /facilitate; an Evaluator's event does not count, and one not yet running only makes the card say so.
    * Interacts with: MselService.getMyMsels (stub), canViewFacilitator, facilitatableMsels.
    * Data: Bravo deployed as Facilitator, Charlie deployed as Editor, Delta deployed as Evaluator (near miss on role), Echo approved
    * as Facilitator (near miss on status).
