@@ -19,6 +19,7 @@ import {
   Msel,
   MselCasterExport,
   MselCasterExportService,
+  MselCasterImportResult,
   MselItemStatus,
   MselRole,
   MselService,
@@ -120,6 +121,10 @@ async function renderTab(
     directories?: CasterDirectory[];
     // what reading the linked directory answers
     linkedAnswer?: () => Observable<MselCasterExport | null>;
+    // what Create Caster Directory answers
+    importAnswer?: () => Observable<MselCasterImportResult>;
+    // whether the user confirms every dialog
+    confirms?: boolean;
   } = {},
 ) {
   const {
@@ -130,6 +135,14 @@ async function renderTab(
     copyAnswer = () => of(structuredClone(copy)),
     directories = [BASE, EXTENDED],
     linkedAnswer = () => of(structuredClone(LINKED)),
+    importAnswer = () =>
+      of<MselCasterImportResult>({
+        casterDirectoryId: 'dir-new',
+        lockedFiles: [],
+        warnings: [],
+        msel: { ...msel(myRoles, mselExtra), casterDirectoryId: 'dir-new' },
+      }),
+    confirms = true,
   } = overrides;
   const casterApi = {
     getCasterDirectories: vi.fn(() => of(structuredClone(directories))),
@@ -148,6 +161,9 @@ async function renderTab(
     getMselCasterDirectory: vi.fn<
       (id: string) => Observable<MselCasterExport | null>
     >(() => linkedAnswer()),
+    importMselCasterExport: vi.fn<
+      (id: string) => Observable<MselCasterImportResult>
+    >(() => importAnswer()),
   } satisfies ApiStub<MselCasterExportService>;
   const mselApi = {
     updateMsel: vi.fn((_id: string, body: Msel) => of(structuredClone(body))),
@@ -156,8 +172,10 @@ async function renderTab(
       of({ ...msel(myRoles, mselExtra), casterDirectoryId: null }),
     ),
   } satisfies ApiStub<MselService>;
-  // The user confirms every dialog.
-  const confirm = vi.fn(() => dialogRefStub<unknown, boolean>(true).dialogRef);
+  // The user confirms every dialog, unless told not to.
+  const confirm = vi.fn(
+    () => dialogRefStub<unknown, boolean>(confirms).dialogRef,
+  );
   const permissionApis = permissionApiStubs({ system: permissions });
   const rendered = await renderComponent(MselCasterTabComponent, {
     providers: [
@@ -210,7 +228,7 @@ const linkRadio = () => screen.getByRole('radio', { name: 'Link to Caster' });
 const storeRadio = () =>
   screen.getByRole('radio', { name: 'Store in Blueprint' });
 const REMOVED_ACTIONS =
-  /Store a Copy Now|Import into Caster|Delete the Copy|Replace Stored Copy|Save Changes|Cancel Changes/;
+  /Store a Copy Now|Import into Caster|Create Caster Directory|Delete the Copy|Replace Stored Copy|Save Changes|Cancel Changes/;
 const fileHeaders = () =>
   screen
     .getAllByRole('button', { expanded: false })
@@ -467,16 +485,119 @@ describe('MselCasterTabComponent', () => {
   });
 
   /**
-   * Verifies: a template with only a copy says it cannot be launched until it links a directory, since a launch never imports a copy.
+   * Verifies: a MSEL with only a copy, template or not, says the copy must be created in Caster before a push or a launch, since neither imports a copy.
    * Interacts with: pushPlan.
-   * Data: MSEL role Owner; a template with no directory and a copy.
+   * Data: MSEL role Owner; a MSEL, then a template, with no directory and a copy.
    */
-  it('tells a template with only a copy that it cannot be launched', async () => {
-    await renderTab({ copy: COPY, mselExtra: { isTemplate: true } });
+  it.each([false, true])(
+    'says a copy must be created in Caster before a push or a launch (template: %s)',
+    async (isTemplate) => {
+      await renderTab({ copy: COPY, mselExtra: { isTemplate } });
 
+      expect(
+        screen.getByText(
+          /so create the Caster directory from this copy before pushing or launching/,
+        ),
+      ).toBeInTheDocument();
+    },
+  );
+
+  /**
+   * Verifies: Create Caster Directory, offered for a stored copy with no directory, asks first, imports the copy as the user, reloads the directory list, and moves the tab to the new link and its files.
+   * Interacts with: Create Caster Directory, CrucibleDialogService.confirm (stub, confirms), MselCasterExportService.importMselCasterExport (stub), CasterService.getCasterDirectories (stub), MselStore.
+   * Data: MSEL role Owner; a pending MSEL with no directory and the copy of Topology / Root / Range; the import links dir-new.
+   */
+  it('creates the Caster directory from the copy and links it', async () => {
+    const { fixture, copyApi, casterApi, confirm } = await renderTab({
+      copy: COPY,
+    });
+
+    await userEvent.setup().click(button('Create Caster Directory'));
+    fixture.detectChanges();
+
+    expect(confirm).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: 'Create Caster Directory',
+        message: expect.stringMatching(
+          /^Create the project "Topology" with the directory "Root \/ Range" in Caster, as you, and link the MSEL to it\? You need Caster's Create Projects permission\./,
+        ),
+      }),
+    );
+    expect(copyApi.importMselCasterExport).toHaveBeenCalledExactlyOnceWith(
+      'msel-1',
+    );
+    expect(casterApi.getCasterDirectories).toHaveBeenCalledTimes(2);
+    expect(TestBed.inject(MselStore).getValue().entities?.['msel-1']).toEqual(
+      expect.objectContaining({ casterDirectoryId: 'dir-new' }),
+    );
+    expect(linkRadio()).toBeChecked();
+    expect(copyApi.getMselCasterDirectory).toHaveBeenCalledWith('msel-1');
+    expect(screen.getByText('Caster Files')).toBeInTheDocument();
     expect(
-      screen.getByText(/this template cannot be launched until it links one/),
-    ).toBeInTheDocument();
+      screen.queryByRole('button', { name: 'Create Caster Directory' }),
+    ).not.toBeInTheDocument();
+  });
+
+  /**
+   * Verifies: cancelling the Create Caster Directory dialog imports nothing and keeps the stored copy.
+   * Interacts with: Create Caster Directory, CrucibleDialogService.confirm (stub, cancels), MselCasterExportService.importMselCasterExport (stub).
+   * Data: MSEL role Owner; a pending MSEL with no directory and a copy.
+   */
+  it('imports nothing when Create Caster Directory is cancelled', async () => {
+    const { copyApi } = await renderTab({ copy: COPY, confirms: false });
+
+    await userEvent.setup().click(button('Create Caster Directory'));
+
+    expect(copyApi.importMselCasterExport).not.toHaveBeenCalled();
+    expect(storeRadio()).toBeChecked();
+    expect(button('Create Caster Directory')).toBeEnabled();
+  });
+
+  /**
+   * Verifies: what the import changed to fit Caster, and the locked files Caster held back, are shown after it in one message.
+   * Interacts with: Create Caster Directory, MselCasterExportService.importMselCasterExport (stub, with a warning and a locked file), CrucibleDialogService.confirm (stub).
+   * Data: MSEL role Owner; a pending MSEL with no directory and a copy.
+   */
+  it('shows what the import changed and the files Caster locked', async () => {
+    const { confirm } = await renderTab({
+      copy: COPY,
+      importAnswer: () =>
+        of<MselCasterImportResult>({
+          casterDirectoryId: 'dir-new',
+          lockedFiles: ['state.tf'],
+          warnings: ['A directory was renamed.'],
+          msel: { ...msel([MselRole.Owner]), casterDirectoryId: 'dir-new' },
+        }),
+    });
+
+    await userEvent.setup().click(button('Create Caster Directory'));
+
+    expect(confirm).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        title: 'Created With Changes',
+        message:
+          'A directory was renamed. Caster did not import these locked files: state.tf.',
+      }),
+    );
+  });
+
+  /**
+   * Verifies: a refused import, such as a 403 from Caster for a user without Create Projects, keeps the copy and the button for a retry.
+   * Interacts with: Create Caster Directory, MselCasterExportService.importMselCasterExport (stub, fails).
+   * Data: MSEL role Owner; a pending MSEL with no directory and a copy.
+   */
+  it('keeps the copy when Caster refuses the import', async () => {
+    const { fixture } = await renderTab({
+      copy: COPY,
+      importAnswer: () => throwError(() => ({ status: 403 })),
+    });
+
+    await userEvent.setup().click(button('Create Caster Directory'));
+    fixture.detectChanges();
+
+    expect(storeRadio()).toBeChecked();
+    expect(screen.getByText('Topology')).toBeInTheDocument();
+    expect(button('Create Caster Directory')).toBeEnabled();
   });
 
   /**
@@ -537,7 +658,7 @@ describe('MselCasterTabComponent', () => {
     expect(screen.getByText(/by Pat Planner/)).toBeInTheDocument();
     expect(
       screen.getByText(
-        /The push imports the copy into Caster as a new project/,
+        /create the Caster directory from this copy before pushing/,
       ),
     ).toBeInTheDocument();
     expect(fileHeaders()).toEqual([

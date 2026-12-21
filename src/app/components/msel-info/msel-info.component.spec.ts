@@ -1056,11 +1056,11 @@ describe('MselInfoComponent', () => {
     });
 
     /**
-     * Verifies: a MSEL with no directory but a copy of one says the push imports the copy, and Push Integrations is enabled.
+     * Verifies: a MSEL with no directory but a copy of one says the copy is not yet in Caster, and Push Integrations is disabled with the reason, since a push deploys only a linked directory.
      * Interacts with: casterSummary, casterWarningMessage, MselCasterExportService.getMselCasterExport (stub), the Push Integrations button.
      * Data: ManageMsels; a pending MSEL using Player and Caster with no directory, carrying a copy of Topology / Root / Range.
      */
-    it('enables Push Integrations for a MSEL that carries only a copy of a directory', async () => {
+    it('disables Push Integrations for a MSEL that carries only a copy of a directory', async () => {
       await renderInfo({
         permissions: [SystemPermission.ManageMsels],
         mselExtra: { usePlayer: true, useCaster: true },
@@ -1069,21 +1069,23 @@ describe('MselInfoComponent', () => {
 
       expect(
         screen.getByText(
-          'a copy of Topology / Root / Range, which the push imports as a new Caster project',
+          'a copy of Topology / Root / Range, not yet created in Caster',
         ),
       ).toBeInTheDocument();
       expect(
-        screen.queryByText(/Select the Caster directory/),
-      ).not.toBeInTheDocument();
-      expect(pushButton()).toBeEnabled();
+        screen.getByText(
+          'Use Create Caster Directory on the Caster tab to create the stored copy in Caster before pushing.',
+        ),
+      ).toBeInTheDocument();
+      expect(pushButton()).toBeDisabled();
     });
 
     /**
-     * Verifies: a template with only a copy of a directory says it must be imported before it can be launched, since a launch never imports a copy.
+     * Verifies: a template with only a copy of a directory gets the same warning, since a launch deploys only a linked directory too.
      * Interacts with: casterSummary, casterWarningMessage, MselCasterExportService.getMselCasterExport (stub).
      * Data: MSEL role Owner; a template using Player and Caster with no directory, carrying a copy of Topology / Root / Range.
      */
-    it('warns that a template with only a copy needs importing before launch', async () => {
+    it('warns that a template with only a copy needs its Caster directory created', async () => {
       await renderInfo({
         myRoles: [MselRole.Owner],
         mselExtra: { isTemplate: true, usePlayer: true, useCaster: true },
@@ -1092,12 +1094,12 @@ describe('MselInfoComponent', () => {
 
       expect(
         screen.getByText(
-          'a copy of Topology / Root / Range, which must be imported into Caster before the template can be launched',
+          'a copy of Topology / Root / Range, not yet created in Caster',
         ),
       ).toBeInTheDocument();
       expect(
         screen.getByText(
-          'Import the copy into Caster on the Caster tab before this template can be launched.',
+          'Use Create Caster Directory on the Caster tab to create the stored copy in Caster before pushing.',
         ),
       ).toBeInTheDocument();
     });

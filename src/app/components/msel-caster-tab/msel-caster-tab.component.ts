@@ -64,8 +64,9 @@ export type CasterTopologySource = 'link' | 'store';
  * The Caster tab of a MSEL that uses Caster, which links a Caster directory or stores a copy of one in Blueprint, as
  * the Scoring Model tab links a CITE scoring model or stores one. Linked, the push deploys the directory, and
  * downloading the MSEL's JSON file refreshes a copy of it for the file to carry. Stored, the copy is the MSEL's own,
- * and a push imports it as a new Caster project. Going back to a link deletes the copy. Both are locked while the
- * integrations are deployed.
+ * and Create Caster Directory imports it, as the user, as a new Caster project the MSEL then links: a push or a
+ * launch deploys only a linked directory, so only users Caster lets create projects put terraform into Caster. Going
+ * back to a link deletes the copy. Both are locked while the integrations are deployed.
  */
 @Component({
   selector: 'app-msel-caster-tab',
@@ -350,11 +351,8 @@ export class MselCasterTabComponent implements OnInit, OnDestroy {
     if (this.source === 'link') {
       return 'Link a Caster directory for the push to deploy, or store a copy of one in Blueprint.';
     }
-    if (this.copy && this.msel.isTemplate) {
-      return "A template's launches deploy a linked directory and never import a copy, so this template cannot be launched until it links one.";
-    }
     if (this.copy) {
-      return "The push imports the copy into Caster as a new project, as you, links the MSEL to it, and creates a workspace there. You need Caster's Create Projects permission.";
+      return "A push or a launch deploys only a linked directory, so create the Caster directory from this copy before pushing or launching. That needs Caster's Create Projects permission.";
     }
     return 'Store a copy of a Caster directory, or upload a MSEL file that carries one, before pushing.';
   }
@@ -525,6 +523,59 @@ export class MselCasterTabComponent implements OnInit, OnDestroy {
     if (this.startFrom && !this.copy) {
       this.doCapture(this.startFrom);
     }
+  }
+
+  // Creates a new Caster project from the copy, as this user, whom Caster must let create projects, and links the MSEL to
+  // its directory, which pushes and launches then deploy. The copy stays, as a linked directory's download copy.
+  createDirectory() {
+    if (!this.copy || this.msel.casterDirectoryId) {
+      return;
+    }
+    const mselId = this.msel.id;
+    this.dialogService
+      .confirm({
+        title: 'Create Caster Directory',
+        message: `Create the project "${this.copy.projectName}" with the directory "${this.copyPath()}" in Caster, as you, and link the MSEL to it? You need Caster's Create Projects permission. Later changes to the topology are made in Caster.`,
+        confirmText: 'Create',
+        cancelText: 'Cancel',
+      })
+      .afterClosed()
+      .subscribe((confirmed) => {
+        if (!confirmed || this.msel.id !== mselId) {
+          return;
+        }
+        this.busy = true;
+        this.mselCasterExportService.importMselCasterExport(mselId).subscribe({
+          next: (result) => {
+            this.busy = false;
+            // the new directory is not in the list loaded before it existed
+            this.loadDirectories();
+            if (this.msel.id !== mselId) {
+              return;
+            }
+            // the MSEL now links the directory, which moves the tab to the link and reads its files
+            if (result.msel) {
+              this.mselDataService.setAsDates(result.msel);
+              this.mselDataService.updateStore(result.msel);
+            }
+            // what the import changed to fit Caster, and any file Caster held back
+            const notes = [...(result.warnings ?? [])];
+            if (result.lockedFiles?.length) {
+              notes.push(
+                `Caster did not import these locked files: ${result.lockedFiles.join(', ')}.`,
+              );
+            }
+            if (notes.length) {
+              // the dialog shows its message as one paragraph, so the notes are sentences joined by spaces
+              this.showMessage('Created With Changes', notes.join(' '));
+            }
+          },
+          error: (err) => {
+            this.busy = false;
+            this.errorService.handleError(err);
+          },
+        });
+      });
   }
 
   // the API copies the directory and unlinks the MSEL's, so the copy is the MSEL's own

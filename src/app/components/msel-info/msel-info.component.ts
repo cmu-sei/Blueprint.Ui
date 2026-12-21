@@ -274,7 +274,7 @@ export class MselInfoComponent implements OnDestroy, OnInit {
   // needs one or the other, and the Config tab summarizes what it has.
   authoredScoringModel: MselScoringModel | null = null;
   casterDirectoryList: CasterDirectory[] = [];
-  // the copy of a Caster directory the MSEL carries, which the push imports when no directory is linked
+  // the copy of a Caster directory the MSEL carries, which Create Caster Directory creates in Caster for the push
   casterCopy: MselCasterExport | null = null;
   private casterCopyRequestedFor = '';
   casterDirectoryError = '';
@@ -1434,13 +1434,13 @@ export class MselInfoComponent implements OnDestroy, OnInit {
       return 'Caster requires Player: the VMs are added to the Player view and its teams.';
     if (!this.msel.casterDirectoryId && !this.casterCopy)
       return 'Select the Caster directory to deploy on the Caster tab.';
-    // a launch deploys the template's directory and never imports a copy
-    if (!this.msel.casterDirectoryId && this.msel.isTemplate)
-      return 'Import the copy into Caster on the Caster tab before this template can be launched.';
+    // a push or a launch deploys only a linked directory and never imports a copy
+    if (!this.msel.casterDirectoryId)
+      return 'Use Create Caster Directory on the Caster tab to create the stored copy in Caster before pushing.';
     return '';
   }
 
-  // "Project / Directory", the copy the push imports, or "not set"
+  // "Project / Directory", the copy not yet created in Caster, or "not set"
   casterSummary(): string {
     if (this.msel.casterDirectoryId) {
       const directory = this.selectedCasterDirectory;
@@ -1452,9 +1452,7 @@ export class MselInfoComponent implements OnDestroy, OnInit {
       const path = (this.casterCopy.directories || [])
         .map((d) => d.name)
         .join(' / ');
-      return this.msel.isTemplate
-        ? `a copy of ${this.casterCopy.projectName} / ${path}, which must be imported into Caster before the template can be launched`
-        : `a copy of ${this.casterCopy.projectName} / ${path}, which the push imports as a new Caster project`;
+      return `a copy of ${this.casterCopy.projectName} / ${path}, not yet created in Caster`;
     }
     return 'not set';
   }

@@ -343,7 +343,7 @@ export class MselTeamsComponent implements OnDestroy, OnInit {
       this.setDisplayedColumns();
       return;
     }
-    // with no directory linked, the template is the copy of one the MSEL carries, which the push imports; a MSEL
+    // with no directory linked, the template is the copy of one the MSEL carries, until it is created in Caster; a MSEL
     // with neither answers no variables, and has no topology teams to show
     const directoryId = this.msel.casterDirectoryId;
     const variables$ = directoryId

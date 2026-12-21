@@ -16,10 +16,11 @@ project root for license information.
 <div class="content-area">
   @if (msel.id) {
     <p class="help">
-      The push deploys a Caster directory linked in Caster, or imports the copy
-      stored in Blueprint into Caster first, in a workspace of its own.
-      Downloading the MSEL file stores a copy of a linked directory too, so the
-      file carries it to another Caster.
+      The push deploys a Caster directory linked in Caster, in a workspace of
+      its own. A copy stored in Blueprint is deployed once Create Caster
+      Directory creates it in Caster and links it. Downloading the MSEL file
+      stores a copy of a linked directory too, so the file carries it to another
+      Caster.
       @if (integrationsLocked()) {
         Both are locked while the integrations are deployed; Remove Integrations
         on the Config tab unlocks them.
@@ -40,7 +41,7 @@ project root for license information.
       >
       <mat-radio-button
         value="store"
-        matTooltip="Keep a copy of the topology here with the MSEL; Blueprint imports it into Caster when the integrations are pushed."
+        matTooltip="Keep a copy of the topology here with the MSEL; Create Caster Directory creates it in Caster, as you, before it is pushed."
         >Store in Blueprint</mat-radio-button
       >
     </mat-radio-group>
@@ -126,6 +127,17 @@ project root for license information.
           (click)="create()"
         >
           Create Stored Copy
+        </button>
+      </div>
+    } @else if (canEditCopy() && copy && !msel.casterDirectoryId) {
+      <div class="start-row">
+        <button
+          mat-stroked-button
+          [disabled]="busy"
+          (click)="createDirectory()"
+          matTooltip="Create a new Caster project from the copy, as you, and link the MSEL to its directory. You need Caster's Create Projects permission."
+        >
+          Create Caster Directory
         </button>
       </div>
     }
