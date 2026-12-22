@@ -220,7 +220,7 @@ describe('AiUsageComponent', () => {
     ).toBeInTheDocument();
     expect(
       screen.getByText(
-        /leaves out calls to stability\.stable-image-core-v1:1 recorded without a price\. .* applies to later calls only/,
+        /leaves out calls to stability\.stable-image-core-v1:1 recorded without a cost\. .* applies to later calls only/,
       ),
     ).toBeInTheDocument();
   });
@@ -228,12 +228,27 @@ describe('AiUsageComponent', () => {
   /**
    * Verifies: a total of zero is an estimate, not the lack of one, so it shows as $0.00 and the note says what it leaves out.
    * Interacts with: AiUsageService.getMselAiUsage.
-   * Data: the usage above at no cost, with calls to other-model recorded without a price.
+   * Data: one free operation, and one on other-model recorded without a cost.
    */
   it('shows a free total as $0.00 beside the unpriced calls', async () => {
     await renderUsage(() =>
-      of({ ...USAGE, estimatedCostMicros: 0, unpriced: ['other-model'] }),
+      of({
+        ...USAGE,
+        estimatedCostMicros: 0,
+        unpriced: ['other-model'],
+        byOperation: [
+          { ...USAGE.byOperation[0], estimatedCostMicros: 0 },
+          { ...USAGE.byOperation[1], estimatedCostMicros: null },
+        ],
+      }),
     );
+
+    expect(
+      screen.getByText(/about \$0\.00 at list prices/),
+    ).toBeInTheDocument();
+    const rows = screen.getAllByRole('row');
+    expect(rows[1]).toHaveTextContent('$0.00');
+    expect(rows[2]).not.toHaveTextContent('$');
 
     expect(screen.getByRole('row', { name: /^Total/ })).toHaveTextContent(
       '$0.00',
@@ -261,7 +276,7 @@ describe('AiUsageComponent', () => {
     expect(screen.queryByText(/at list prices/)).not.toBeInTheDocument();
     expect(
       screen.getByText(
-        /There is no cost estimate: the calls to other-model were recorded without a price/,
+        /There is no cost estimate: the calls to other-model were recorded without a cost/,
       ),
     ).toBeInTheDocument();
   });

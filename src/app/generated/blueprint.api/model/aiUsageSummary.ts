@@ -36,13 +36,13 @@ export interface AiUsageSummary {
      */
     characters?: number;
     /**
-     * The estimated cost in millionths of a US dollar (1,000,000 is $1), at the prices in effect when each call was made, of the calls whose models had a price then; null when none had. A whole number, as every number the API sends is.
+     * The estimated cost in millionths of a US dollar (1,000,000 is $1), at the prices in effect when each call was made, of the calls recorded with a cost; null when none was. A whole number, as every number the API sends is.
      */
     estimatedCostMicros?: number | null;
     mselId?: string;
     mselName?: string | null;
     /**
-     * Models with calls recorded without a cost, which the estimate leaves out: the model had no configured price then, or one too large to be right
+     * Models with calls recorded without a cost, which the estimate leaves out: the model had no configured price then, or one that cannot be right, or the call was made before costs were recorded
      */
     unpriced?: Array<string> | null;
     firstCall?: Date | null;

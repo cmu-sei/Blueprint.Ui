@@ -1099,8 +1099,11 @@ export function browserMedia(): MediaEnv {
                 width: job.width,
                 height: job.height,
               });
-        // the compiler does not always narrow a union of canvases to the 2D context, and then fails the build
-        const g = canvas.getContext('2d') as CanvasDrawingContext;
+        // asked of one kind of canvas at a time: of either, the compiler sometimes misses that the context is 2D, and the build fails
+        const g: CanvasDrawingContext =
+          canvas instanceof HTMLCanvasElement
+            ? canvas.getContext('2d')
+            : canvas.getContext('2d');
         const frames = Math.ceil((pcm.length / RATE) * job.fps);
         for (let i = 0; i < frames && !failure; i++) {
           const t = i / job.fps;

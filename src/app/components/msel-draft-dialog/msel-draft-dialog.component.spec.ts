@@ -197,9 +197,6 @@ async function draftDesign(design?: () => Observable<unknown>) {
   return { ...rendered, user };
 }
 
-// Whole-dialog flows take about 4 s alone, and passed the usual 15 s when CI runners were busy.
-vi.setConfig({ testTimeout: 30_000 });
-
 describe('MselDraftDialogComponent', () => {
   /**
    * Verifies: Escape does not close the dialog while the design is being written, which would lose it.

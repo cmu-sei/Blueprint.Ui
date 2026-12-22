@@ -76,13 +76,13 @@ project root for license information.
       <p class="hint">
         @if (hasCost(usage.estimatedCostMicros)) {
           The estimate leaves out calls to
-          {{ usage.unpriced.join(', ') }} recorded without a price.
+          {{ usage.unpriced.join(', ') }} recorded without a cost.
         } @else {
           There is no cost estimate: the calls to
-          {{ usage.unpriced.join(', ') }} were recorded without a price.
+          {{ usage.unpriced.join(', ') }} were recorded without a cost.
         }
-        A price added under Ai:Prices on the Blueprint API applies to later
-        calls only.
+        A price added or corrected under Ai:Prices on the Blueprint API applies
+        to later calls only.
       </p>
     }
   </section>
