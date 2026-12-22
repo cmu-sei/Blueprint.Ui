@@ -1092,14 +1092,21 @@ export function browserMedia(): MediaEnv {
           framerate: job.fps,
           avc: { format: 'avc' },
         });
-        const canvas =
-          typeof OffscreenCanvas !== 'undefined'
-            ? new OffscreenCanvas(job.width, job.height)
-            : Object.assign(document.createElement('canvas'), {
-                width: job.width,
-                height: job.height,
-              });
-        const g = canvas.getContext('2d');
+        // getContext is called on each kind of canvas by itself: on the two together, TypeScript resolves it
+        // to a 2D context or to any context depending on the order it checks files, which fails some builds
+        let canvas: OffscreenCanvas | HTMLCanvasElement;
+        let g: CanvasDrawingContext;
+        if (typeof OffscreenCanvas !== 'undefined') {
+          const offscreen = new OffscreenCanvas(job.width, job.height);
+          canvas = offscreen;
+          g = offscreen.getContext('2d');
+        } else {
+          const element = document.createElement('canvas');
+          element.width = job.width;
+          element.height = job.height;
+          canvas = element;
+          g = element.getContext('2d');
+        }
         const frames = Math.ceil((pcm.length / RATE) * job.fps);
         for (let i = 0; i < frames && !failure; i++) {
           const t = i / job.fps;
