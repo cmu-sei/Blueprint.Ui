@@ -363,6 +363,11 @@ describe('MselAiBuildComponent', () => {
     expect(buildService.run).toHaveBeenCalledWith('msel-1', true);
   });
 
+  /**
+   * Verifies: Discard draft, which deletes the MSEL, is not offered to an editor who may not delete it.
+   * Interacts with: PermissionDataService (UseAI granted).
+   * Data: an unfinished build at Articles that the user may edit but not delete.
+   */
   it('offers no Discard draft to an editor who may not delete the MSEL', async () => {
     await renderBanner(
       'Articles',
