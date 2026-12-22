@@ -38,7 +38,7 @@ export interface AiUsageTotals {
      */
     characters?: number;
     /**
-     * The estimated cost in millionths of a US dollar (1,000,000 is $1), from the configured prices; null when a model used has no price. A whole number, as every number the API sends is.
+     * The estimated cost in millionths of a US dollar (1,000,000 is $1), at the prices in effect when each call was made, of the calls whose models had a price then; null when none had. A whole number, as every number the API sends is.
      */
     estimatedCostMicros?: number | null;
 }

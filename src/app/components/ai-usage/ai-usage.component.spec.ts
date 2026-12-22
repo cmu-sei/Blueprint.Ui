@@ -201,7 +201,7 @@ describe('AiUsageComponent', () => {
   });
 
   /**
-   * Verifies: a model with no price is left out of the total, which still shows for the rest, and is named so it can be priced.
+   * Verifies: a model with no price is left out of the total, which still shows for the rest, and is named.
    * Interacts with: AiUsageService.getMselAiUsage.
    * Data: the usage above with the photo model unpriced; the rest comes to $0.53.
    */
@@ -220,7 +220,7 @@ describe('AiUsageComponent', () => {
     ).toBeInTheDocument();
     expect(
       screen.getByText(
-        /The estimate leaves out stability\.stable-image-core-v1:1, which has no price set/,
+        /The estimate leaves out calls to stability\.stable-image-core-v1:1 made with no price set\. A price added under Ai:Prices on the Blueprint API applies to later calls only\./,
       ),
     ).toBeInTheDocument();
   });
@@ -242,7 +242,7 @@ describe('AiUsageComponent', () => {
 
     expect(screen.queryByText(/at list prices/)).not.toBeInTheDocument();
     expect(
-      screen.getByText(/The estimate leaves out other-model/),
+      screen.getByText(/The estimate leaves out calls to other-model/),
     ).toBeInTheDocument();
   });
 
