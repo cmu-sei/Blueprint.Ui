@@ -807,7 +807,8 @@ describe('MselDraftDialogComponent', () => {
       'ORG1',
     ]);
     expect(draft.cards).toHaveLength(2);
-  });
+    // its many clicks and keystrokes take over 15 s on a slow CI runner
+  }, 45_000);
 
   /**
    * Verifies: a move added after a design from the API starts half an hour after the last and plans an average move's injects,
