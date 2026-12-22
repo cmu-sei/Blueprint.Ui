@@ -226,6 +226,24 @@ describe('AiUsageComponent', () => {
   });
 
   /**
+   * Verifies: a total of zero is an estimate, not the lack of one, so it shows as $0.00 and the note says what it leaves out.
+   * Interacts with: AiUsageService.getMselAiUsage.
+   * Data: the usage above at no cost, with calls to other-model recorded without a price.
+   */
+  it('shows a free total as $0.00 beside the unpriced calls', async () => {
+    await renderUsage(() =>
+      of({ ...USAGE, estimatedCostMicros: 0, unpriced: ['other-model'] }),
+    );
+
+    expect(screen.getByRole('row', { name: /^Total/ })).toHaveTextContent(
+      '$0.00',
+    );
+    expect(
+      screen.getByText(/The estimate leaves out calls to other-model/),
+    ).toBeInTheDocument();
+  });
+
+  /**
    * Verifies: when no model has a price there is no estimate at all.
    * Interacts with: AiUsageService.getMselAiUsage.
    * Data: every call on other-model, which has no price.

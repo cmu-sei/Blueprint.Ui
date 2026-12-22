@@ -10,11 +10,7 @@ project root for license information.
     <p class="hint">
       {{ usage.calls }} {{ isOne(usage.calls) ? 'call' : 'calls' }} to AI models
       drafted and changed this MSEL
-      @if (
-        canViewAICosts() &&
-        usage.estimatedCostMicros !== null &&
-        usage.estimatedCostMicros !== undefined
-      ) {
+      @if (canViewAICosts() && hasCost(usage.estimatedCostMicros)) {
         , about {{ dollars(usage.estimatedCostMicros) }} at list prices
       }
       .

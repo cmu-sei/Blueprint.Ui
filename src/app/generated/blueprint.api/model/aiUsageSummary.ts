@@ -42,7 +42,7 @@ export interface AiUsageSummary {
     mselId?: string;
     mselName?: string | null;
     /**
-     * Models with calls made while they had no configured price, which the estimate leaves out
+     * Models with calls recorded without a cost, which the estimate leaves out: the model had no configured price then, or one too large to be right
      */
     unpriced?: Array<string> | null;
     firstCall?: Date | null;
