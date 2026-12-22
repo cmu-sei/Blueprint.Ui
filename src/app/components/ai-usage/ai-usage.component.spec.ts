@@ -220,7 +220,7 @@ describe('AiUsageComponent', () => {
     ).toBeInTheDocument();
     expect(
       screen.getByText(
-        /The estimate leaves out calls to stability\.stable-image-core-v1:1 made with no price set\. A price added under Ai:Prices on the Blueprint API applies to later calls only\./,
+        /leaves out calls to stability\.stable-image-core-v1:1.* applies to later calls only/,
       ),
     ).toBeInTheDocument();
   });

@@ -363,11 +363,6 @@ describe('MselAiBuildComponent', () => {
     expect(buildService.run).toHaveBeenCalledWith('msel-1', true);
   });
 
-  /**
-   * Verifies: without UseAI, another person's build is named but not offered for taking over, since a claim needs UseAI.
-   * Interacts with: PermissionDataService (no UseAI).
-   * Data: Grace Hopper building msel-1.
-   */
   it('offers no Discard draft to an editor who may not delete the MSEL', async () => {
     await renderBanner(
       'Articles',
@@ -386,6 +381,11 @@ describe('MselAiBuildComponent', () => {
     ).toBeInTheDocument();
   });
 
+  /**
+   * Verifies: without UseAI, another person's build is named but not offered for taking over, since a claim needs UseAI.
+   * Interacts with: PermissionDataService (no UseAI).
+   * Data: Grace Hopper building msel-1.
+   */
   it('offers no Take over without UseAI', async () => {
     await renderBanner(
       'Articles',
