@@ -96,7 +96,7 @@ async function renderTeamEdit(data = teamData()) {
     childStubs: [{ replace: ProfileWriterComponent, with: ProfileWriterStub }],
     // angular-editor injects HttpClient for its image upload.
     providers: [
-      ...permissionDataProviders({ system: ['UseAi'] }),
+      ...permissionDataProviders({ system: ['UseAI'] }),
       { provide: MAT_DIALOG_DATA, useValue: data },
       { provide: NetworkService, useValue: networkApi },
       provideHttpClient(),

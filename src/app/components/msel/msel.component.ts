@@ -136,8 +136,8 @@ export class MselComponent implements OnDestroy {
   private permissionDataService = inject(PermissionDataService);
 
   // AI is a permission of its own, on top of editing
-  canUseAi(): boolean {
-    return this.permissionDataService.canUseAi();
+  canUseAI(): boolean {
+    return this.permissionDataService.canUseAI();
   }
 
   // continuing, taking over or discarding an AI build, which deletes the MSEL, the API leaves to its owners and to a caller

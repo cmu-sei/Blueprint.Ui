@@ -27,9 +27,9 @@ import { PermissionDataService } from 'src/app/data/permission/permission-data.s
 export class AiUsageComponent {
   private permissionDataService = inject(PermissionDataService);
 
-  // without ViewAiCosts the API sends no costs, and the table has no cost column
-  canViewAiCosts(): boolean {
-    return this.permissionDataService.canViewAiCosts();
+  // without ViewAICosts the API sends no costs, and the table has no cost column
+  canViewAICosts(): boolean {
+    return this.permissionDataService.canViewAICosts();
   }
   readonly mselId = input<string>();
   usage: AiUsageSummary;

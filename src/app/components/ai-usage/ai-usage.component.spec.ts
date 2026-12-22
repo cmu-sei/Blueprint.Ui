@@ -56,7 +56,7 @@ const USAGE: AiUsageSummary = {
 
 async function renderUsage(
   answer: (...args: string[]) => unknown,
-  permissions: 'ViewAiCosts'[] = ['ViewAiCosts'],
+  permissions: 'ViewAICosts'[] = ['ViewAICosts'],
 ) {
   const getMselAiUsage = vi.fn(answer);
   const progress = new Subject<AiDraftProgress>();
@@ -373,11 +373,11 @@ describe('AiUsageComponent', () => {
   });
 
   /**
-   * Verifies: without ViewAiCosts the table has no cost column, no dollar total and no unpriced-model note, even if the API sent costs.
+   * Verifies: without ViewAICosts the table has no cost column, no dollar total and no unpriced-model note, even if the API sent costs.
    * Interacts with: PermissionDataService (real, stubbed grants), AiUsageService.getMselAiUsage (stub).
-   * Data: the priced usage answer, a viewer without ViewAiCosts.
+   * Data: the priced usage answer, a viewer without ViewAICosts.
    */
-  it('shows no costs without ViewAiCosts', async () => {
+  it('shows no costs without ViewAICosts', async () => {
     await renderUsage(() => of(USAGE), []);
 
     expect(screen.queryByText('Estimated cost')).not.toBeInTheDocument();

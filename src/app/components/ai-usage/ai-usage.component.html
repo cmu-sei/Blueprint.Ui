@@ -11,7 +11,7 @@ project root for license information.
       {{ usage.calls }} {{ isOne(usage.calls) ? 'call' : 'calls' }} to AI models
       drafted and changed this MSEL
       @if (
-        canViewAiCosts() &&
+        canViewAICosts() &&
         usage.estimatedCostMicros !== null &&
         usage.estimatedCostMicros !== undefined
       ) {
@@ -34,7 +34,7 @@ project root for license information.
           @if (usage.characters) {
             <th scope="col">Characters voiced</th>
           }
-          @if (canViewAiCosts()) {
+          @if (canViewAICosts()) {
             <th scope="col">Estimated cost</th>
           }
         </tr>
@@ -54,7 +54,7 @@ project root for license information.
                 }}
               </td>
             }
-            @if (canViewAiCosts()) {
+            @if (canViewAICosts()) {
               <td>{{ dollars(operation.estimatedCostMicros) }}</td>
             }
           </tr>
@@ -70,13 +70,13 @@ project root for license information.
           @if (usage.characters) {
             <td>{{ usage.characters | number }}</td>
           }
-          @if (canViewAiCosts()) {
+          @if (canViewAICosts()) {
             <td>{{ dollars(usage.estimatedCostMicros) }}</td>
           }
         </tr>
       </tfoot>
     </table>
-    @if (canViewAiCosts() && usage.unpriced?.length) {
+    @if (canViewAICosts() && usage.unpriced?.length) {
       <p class="hint">
         The estimate leaves out {{ usage.unpriced.join(', ') }}, which
         {{ usage.unpriced.length === 1 ? 'has' : 'have' }} no price set. Add one
