@@ -1099,7 +1099,8 @@ export function browserMedia(): MediaEnv {
                 width: job.width,
                 height: job.height,
               });
-        const g = canvas.getContext('2d');
+        // the compiler does not always narrow a union of canvases to the 2D context, and then fails the build
+        const g = canvas.getContext('2d') as CanvasDrawingContext;
         const frames = Math.ceil((pcm.length / RATE) * job.fps);
         for (let i = 0; i < frames && !failure; i++) {
           const t = i / job.fps;
