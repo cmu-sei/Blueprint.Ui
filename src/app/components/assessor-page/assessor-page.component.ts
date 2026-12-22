@@ -25,6 +25,7 @@ import { UserDataService } from 'src/app/data/user/user-data.service';
 import { CurrentUserQuery } from 'src/app/data/user/user.query';
 import { UserMselRoleDataService } from 'src/app/data/user-msel-role/user-msel-role-data.service';
 import { UserMselRoleQuery } from 'src/app/data/user-msel-role/user-msel-role.query';
+import { UserTeamRoleDataService } from 'src/app/data/user-team-role/user-team-role-data.service';
 import { PermissionDataService } from 'src/app/data/permission/permission-data.service';
 import { canAssess, canViewAssessor } from 'src/app/utilities/assessable-msels';
 import { TopbarView } from '../shared/top-bar/topbar.models';
@@ -64,6 +65,7 @@ export class AssessorPageComponent implements OnDestroy, OnInit {
   private titleService = inject(Title);
   private userMselRoleDataService = inject(UserMselRoleDataService);
   private userMselRoleQuery = inject(UserMselRoleQuery);
+  private userTeamRoleDataService = inject(UserTeamRoleDataService);
   private permissionDataService = inject(PermissionDataService);
 
   private unsubscribe$ = new Subject();
@@ -112,6 +114,8 @@ export class AssessorPageComponent implements OnDestroy, OnInit {
           this.dataValueDataService.loadByMsel(mselId);
           this.scenarioEventDataService.loadByMsel(mselId);
           this.userMselRoleDataService.loadByMsel(mselId);
+          // tells the assessor view who on a team is an observer
+          this.userTeamRoleDataService.loadByMsel(mselId);
         } else if (!mselId) {
           // Back to the list of events to assess.
           this.selectedMselId = '';

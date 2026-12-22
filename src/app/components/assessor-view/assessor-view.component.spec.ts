@@ -2,7 +2,7 @@
 // Released under a MIT (SEI)-style license. See LICENSE.md in the project root for license information.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { Component, input, output } from '@angular/core';
+import { Component, ErrorHandler, input, output } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { CdkTextareaAutosize } from '@angular/cdk/text-field';
@@ -24,6 +24,7 @@ import userEvent from '@testing-library/user-event';
 import { Observable, of, Subject } from 'rxjs';
 import {
   Competency,
+  CompetencyAssertion,
   CiteService,
   CiteTeamResponses,
   CiteTeamResponsesStatus,
@@ -44,6 +45,8 @@ import {
   Team,
   TeamCompetency,
   TeamCompetencyService,
+  UserMselRole,
+  UserTeamRole,
 } from 'src/app/generated/blueprint.api';
 import { DataFieldStore } from 'src/app/data/data-field/data-field.store';
 import { DataValueStore } from 'src/app/data/data-value/data-value.store';
@@ -53,6 +56,8 @@ import { MselCompetencyStore } from 'src/app/data/msel-competency/msel-competenc
 import { MselImageDataService } from 'src/app/data/msel/msel-image-data.service';
 import { ScenarioEventStore } from 'src/app/data/scenario-event/scenario-event.store';
 import { TeamStore } from 'src/app/data/team/team.store';
+import { UserMselRoleStore } from 'src/app/data/user-msel-role/user-msel-role.store';
+import { UserTeamRoleStore } from 'src/app/data/user-team-role/user-team-role.store';
 import {
   AssessorViewComponent,
   TEAM_RESPONSES_STALE_MS,
@@ -400,6 +405,8 @@ async function renderAssessorView(
     teams?: Team[];
     mselCompetencies?: MselCompetency[];
     teamCompetencies?: TeamCompetency[];
+    userTeamRoles?: UserTeamRole[];
+    userMselRoles?: UserMselRole[];
     teamResponses?: (
       mselId: string,
       moveNumber: number,
@@ -421,6 +428,8 @@ async function renderAssessorView(
     teams = [],
     mselCompetencies = [],
     teamCompetencies = [],
+    userTeamRoles = [],
+    userMselRoles = [],
     teamResponses = () => of<CiteTeamResponses>({}),
     proficiencyLevels = [],
   } = overrides;
@@ -450,6 +459,7 @@ async function renderAssessorView(
       }),
     ),
   } satisfies ApiStub<ProficiencyScaleService>;
+  const errorHandler = { handleError: vi.fn() };
   const rendered = await renderComponent(AssessorViewComponent, {
     imports: [
       MatButtonModule,
@@ -490,6 +500,9 @@ async function renderAssessorView(
       seeded(ScenarioEventStore, events),
       seeded(MoveStore, moves),
       seeded(TeamStore, teams),
+      seeded(UserTeamRoleStore, userTeamRoles),
+      seeded(UserMselRoleStore, userMselRoles),
+      { provide: ErrorHandler, useValue: errorHandler },
     ],
     inputs: {
       canEditCheckboxes,
@@ -498,7 +511,14 @@ async function renderAssessorView(
       canChooseFields,
     },
   });
-  return { ...rendered, poolApi, citeApi, frameworkApi, scaleApi };
+  return {
+    ...rendered,
+    poolApi,
+    citeApi,
+    frameworkApi,
+    scaleApi,
+    errorHandler,
+  };
 }
 
 function values(fixture: ComponentFixture<unknown>): DataValueStub[] {
@@ -2876,6 +2896,359 @@ describe('AssessorViewComponent', () => {
         fixture.debugElement.query(By.directive(CdkTextareaAutosize))
           .nativeElement,
       ).toBe(comment);
+    });
+  });
+
+  describe('rating chosen members', () => {
+    const FRAMEWORK_T0001: MselCompetency[] = [
+      {
+        ...T0001[0],
+        competency: { ...T0001[0].competency, competencyFrameworkId: 'fw-1' },
+      },
+    ];
+    // the assessor (user-me), a team observer and a Gallery observer sit beside the two who can be rated
+    const BLUE_WITH_MEMBERS: Team = {
+      ...BLUE,
+      users: [
+        { id: 'user-me', name: 'The Assessor' },
+        { id: 'user-bob', name: 'Bob' },
+        { id: 'user-olive', name: 'Olive' },
+        { id: 'user-gus', name: 'Gus' },
+        { id: 'user-alice', name: 'Alice' },
+      ],
+    };
+    const RATEABLE = {
+      moves: [MOVE_1],
+      fields: ASSESSABLE_FIELDS,
+      values: ASSESSABLE_VALUES,
+      teams: [BLUE_WITH_MEMBERS],
+      mselCompetencies: FRAMEWORK_T0001,
+      proficiencyLevels: LEVELS,
+      userTeamRoles: [
+        {
+          id: 'utr-1',
+          teamId: 'team-blue',
+          userId: 'user-olive',
+          role: 'Observer',
+        },
+      ],
+      userMselRoles: [
+        {
+          id: 'umr-1',
+          mselId: 'msel-1',
+          userId: 'user-gus',
+          galleryExhibitRole: 'Observer',
+        },
+      ],
+    };
+    const ASSESSMENT =
+      'https://crucible.sei.cmu.edu/xapi/ext/assessment' as const;
+
+    /** One member's rating on Move 1, in the shape the API writes. */
+    const rated = (
+      user: string,
+      raw: number,
+      timestamp: string,
+      comment?: string,
+      grouping = 'https://blueprint.example/api/msels/msel-1/moves/1',
+      competency: Competency = FRAMEWORK_T0001[0].competency,
+    ) => {
+      const statement: Partial<ReturnType<typeof asserted>> = asserted(
+        `s-${user}-${timestamp}`,
+        timestamp,
+        competency,
+        raw,
+        grouping,
+      );
+      delete statement.result;
+      return {
+        ...statement,
+        actor: { name: user, account: { name: `user-${user.toLowerCase()}` } },
+        context: {
+          ...statement.context,
+          instructor: { name: 'J. Doe' },
+          extensions: { [ASSESSMENT]: { raw, comment } },
+        },
+      };
+    };
+
+    async function openRateable(
+      statements: unknown[] = [],
+      overrides: Parameters<typeof renderAssessorView>[0] = {},
+    ) {
+      const rendered = await renderAssessorView({ ...RATEABLE, ...overrides });
+      const user = await openMove(rendered.fixture, statements);
+      const view = rendered.fixture.componentInstance;
+      view.setAssertionTeam('move-1', 'team-blue');
+      rendered.fixture.detectChanges();
+      // the select takes its first value in a microtask
+      await rendered.fixture.whenStable();
+      rendered.fixture.detectChanges();
+      return {
+        ...rendered,
+        user,
+        view,
+        http: TestBed.inject(HttpTestingController),
+      };
+    }
+
+    const members = () => screen.getByRole('combobox', { name: 'Members' });
+    const submittedTo = () =>
+      document
+        .querySelector('.rating-submitted-members')
+        ?.textContent.replace(/\s+/g, ' ')
+        .trim();
+
+    async function toggleMembers(
+      { fixture, user }: Awaited<ReturnType<typeof openRateable>>,
+      ...names: string[]
+    ) {
+      await user.click(members());
+      for (const name of names)
+        await user.click(await screen.findByRole('option', { name }));
+      await user.keyboard('{Escape}');
+      fixture.detectChanges();
+    }
+
+    /**
+     * Verifies: the Members select lists the whole team by name, everyone who can be rated selected, and the
+     * assessor and both kinds of observer disabled with the reason.
+     * Interacts with: Members mat-select, UserTeamRoleQuery and UserMselRoleQuery (seeded).
+     * Data: Blue with the assessor, Alice, Bob, a team observer and a Gallery observer.
+     */
+    it('offers the team with the assessor and observers disabled', async () => {
+      const { user } = await openRateable();
+      expect(members()).toHaveTextContent('All members');
+
+      await user.click(members());
+      const options = await screen.findAllByRole('option');
+      expect(
+        options.map((o) => [
+          o.textContent.trim(),
+          o.getAttribute('aria-selected'),
+          o.getAttribute('aria-disabled'),
+        ]),
+      ).toEqual([
+        ['Alice', 'true', 'false'],
+        ['Bob', 'true', 'false'],
+        ['Gus (observer)', 'false', 'true'],
+        ['Olive (observer)', 'false', 'true'],
+        ['The Assessor (you)', 'false', 'true'],
+      ]);
+    });
+
+    /**
+     * Verifies: with everyone selected the POST carries no userIds, and the rating says it went to all members.
+     * Interacts with: Submit assertion, POST api/xapi/assertions.
+     * Data: nobody unselected; Expert.
+     */
+    it('sends no member ids while everyone is selected', async () => {
+      const { fixture, view, http } = await openRateable();
+      view.setRatingLevel('move-1', 'comp-1', 'level-3');
+
+      view.submitRating('move-1', 'comp-1');
+      const req = http.expectOne('/api/xapi/assertions');
+      expect(req.request.body).toMatchObject({
+        teamId: 'team-blue',
+        moveNumber: 1,
+        proficiencyLevelId: 'level-3',
+      });
+      expect(req.request.body).not.toHaveProperty('userIds');
+      req.flush({});
+      fixture.detectChanges();
+
+      expect(submittedTo()).toBe('to all members');
+    });
+
+    /**
+     * Verifies: a narrowed selection is what is sent, and rating the rest at another level then shows both.
+     * Interacts with: Members mat-select, POST api/xapi/assertions, getRatedMembersText.
+     * Data: Alice rated Expert, then Bob rated Novice.
+     */
+    it('rates members separately', async () => {
+      const opened = await openRateable();
+      const { fixture, view, http } = opened;
+      const submit = (levelId: string) => {
+        view.setRatingLevel('move-1', 'comp-1', levelId);
+        view.submitRating('move-1', 'comp-1');
+        const req = http.expectOne('/api/xapi/assertions');
+        req.flush({});
+        fixture.detectChanges();
+        return (req.request.body as CompetencyAssertion).userIds;
+      };
+
+      await toggleMembers(opened, 'Bob');
+      expect(members()).toHaveTextContent('Alice');
+      expect(submit('level-3')).toEqual(['user-alice']);
+      expect(submittedTo()).toBe('to Alice');
+
+      await toggleMembers(opened, 'Alice', 'Bob');
+      expect(submit('level-1')).toEqual(['user-bob']);
+      expect(submittedTo()).toBe('Novice: Bob; Expert: Alice');
+    });
+
+    /**
+     * Verifies: with nobody selected nothing can be submitted and the panel says why; selecting everyone again
+     * goes back to sending no ids.
+     * Interacts with: Members mat-select, canSubmitRating.
+     * Data: Alice and Bob unselected, then selected.
+     */
+    it('needs at least one member', async () => {
+      const opened = await openRateable();
+      const { view, http } = opened;
+      view.setRatingLevel('move-1', 'comp-1', 'level-3');
+
+      await toggleMembers(opened, 'Alice', 'Bob');
+      expect(view.canSubmitRating('move-1', 'comp-1')).toBe(false);
+      expect(
+        screen.getByText('Choose at least one member to rate.'),
+      ).toBeInTheDocument();
+
+      await toggleMembers(opened, 'Alice', 'Bob');
+      expect(members()).toHaveTextContent('All members');
+      view.submitRating('move-1', 'comp-1');
+      expect(
+        http.expectOne('/api/xapi/assertions').request.body,
+      ).not.toHaveProperty('userIds');
+    });
+
+    /**
+     * Verifies: a team of only the assessor and observers says nobody can be rated.
+     * Interacts with: canRateAnyMember, canSubmitRating.
+     * Data: Blue without Alice and Bob.
+     */
+    it('says when nobody on the team can be rated', async () => {
+      const { view } = await openRateable([], {
+        teams: [
+          {
+            ...BLUE_WITH_MEMBERS,
+            users: BLUE_WITH_MEMBERS.users.filter(
+              (u) => !['Alice', 'Bob'].includes(u.name),
+            ),
+          },
+        ],
+      });
+      view.setRatingLevel('move-1', 'comp-1', 'level-3');
+
+      expect(
+        screen.getByText('Nobody on this team can be rated.'),
+      ).toBeInTheDocument();
+      expect(view.canSubmitRating('move-1', 'comp-1')).toBe(false);
+    });
+
+    /**
+     * Verifies: a selected member who becomes an observer is dropped from the selection.
+     * Interacts with: UserTeamRoleStore (role added after the choice), getSelectedMembers.
+     * Data: Alice alone selected, then made an observer.
+     */
+    it('drops a chosen member who becomes an observer', async () => {
+      const opened = await openRateable();
+      await toggleMembers(opened, 'Bob');
+
+      TestBed.inject(UserTeamRoleStore).add({
+        id: 'utr-2',
+        teamId: 'team-blue',
+        userId: 'user-alice',
+        role: 'Observer',
+      });
+      opened.fixture.detectChanges();
+
+      expect(opened.view.getSelectedMembers('move-1')).toEqual([]);
+    });
+
+    /**
+     * Verifies: a MSEL that hides names offers no Members select and names nobody, and its rating still goes to
+     * the whole team.
+     * Interacts with: canChooseMembers, getRatedMembersText, POST api/xapi/assertions.
+     * Data: hideNamesOnAssessorView on; Alice's rating already in the LRS.
+     */
+    it('names nobody when the MSEL hides names', async () => {
+      const { view, http } = await openRateable(
+        [rated('Alice', 3, '2026-11-03T14:20:00Z')],
+        { msel: { ...MSEL, hideNamesOnAssessorView: true } },
+      );
+
+      expect(screen.queryByRole('combobox', { name: 'Members' })).toBeNull();
+      expect(submittedTo()).toBeUndefined();
+      expect(view.canSubmitRating('move-1', 'comp-1')).toBe(true);
+      view.submitRating('move-1', 'comp-1');
+      expect(
+        http.expectOne('/api/xapi/assertions').request.body,
+      ).not.toHaveProperty('userIds');
+    });
+
+    /**
+     * Verifies: a refused rating goes to the app's error handler and is not shown as submitted.
+     * Interacts with: POST api/xapi/assertions (400), ErrorHandler (stub).
+     * Data: the API answers that Bob is not on the team.
+     */
+    it('reports a refused rating', async () => {
+      const { view, http, errorHandler } = await openRateable();
+      view.setRatingLevel('move-1', 'comp-1', 'level-3');
+
+      view.submitRating('move-1', 'comp-1');
+      http
+        .expectOne('/api/xapi/assertions')
+        .flush(
+          { title: 'Not members of team Blue: user-bob' },
+          { status: 400, statusText: 'Bad Request' },
+        );
+
+      expect(errorHandler.handleError).toHaveBeenCalledOnce();
+      expect(view.isRatingSubmitted('move-1', 'comp-1')).toBe(false);
+    });
+
+    /**
+     * Verifies: ratings read back from the LRS show the newest level, and each member's own latest.
+     * Interacts with: syncAssertionsFromStatements, getRating, getRatedMembersText.
+     * Data: Alice and Bob Novice at 14:20, then Alice Expert at 14:30.
+     */
+    it('restores the newest rating and who holds which', async () => {
+      const { view } = await openRateable([
+        rated('Alice', 1, '2026-11-03T14:20:00Z'),
+        rated('Bob', 1, '2026-11-03T14:20:00Z'),
+        rated('Alice', 3, '2026-11-03T14:30:00Z'),
+      ]);
+
+      expect(view.getRating('move-1', 'comp-1').levelId).toBe('level-3');
+      expect(submittedTo()).toBe('Novice: Bob; Expert: Alice');
+    });
+
+    /**
+     * Verifies: the report keeps each member's latest rating and names the members when the team was rated
+     * differently, counts the team once per level, and leaves names off a rating the whole team shares.
+     * Interacts with: buildAssessmentReport.
+     * Data: on se-1 Alice and Bob Novice, then Alice Expert; on se-2 both Proficient.
+     */
+    it('reports members rated differently', async () => {
+      const { fixture } = await renderAssessorView({
+        ...RATEABLE,
+        events: [EVENT, { ...EVENT, id: 'se-2' }],
+      });
+      const at = (id: string, user: string, raw: number, time: string) =>
+        rated(user, raw, `2026-11-03T${time}:00Z`, undefined, onEvent(id));
+
+      const report = fixture.componentInstance.buildAssessmentReport([
+        at('se-1', 'Alice', 1, '14:20'),
+        at('se-1', 'Bob', 1, '14:20'),
+        at('se-1', 'Alice', 3, '14:30'),
+        at('se-2', 'Alice', 2, '14:40'),
+        at('se-2', 'Bob', 2, '14:40'),
+      ] as XApiStatement[]);
+
+      const [blue] = report.teams;
+      const ratings = (key: string) =>
+        blue.rows
+          .find((r) => r.key === key)
+          .ratings.map((x) => `${x.level}|${x.members}`)
+          .sort();
+      expect(ratings('se-1')).toEqual(['Expert|Alice', 'Novice|Bob']);
+      expect(ratings('se-2')).toEqual(['Proficient|']);
+      expect(
+        Object.fromEntries(
+          report.levels.map((l, i) => [l, blue.levelCounts[i]]),
+        ),
+      ).toEqual({ Expert: 1, Novice: 1, Proficient: 1 });
     });
   });
 

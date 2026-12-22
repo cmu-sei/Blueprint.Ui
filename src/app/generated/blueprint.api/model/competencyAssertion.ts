@@ -20,6 +20,10 @@ export interface CompetencyAssertion {
     competencyId?: string;
     scenarioEventId?: string | null;
     teamId?: string | null;
+    /**
+     * The members of the team being assessed. When null or empty, every eligible member of the team  is assessed: everyone on it except observers and the assessor.
+     */
+    userIds?: Array<string> | null;
     proficiencyLevelId?: string;
     comment?: string | null;
     moveNumber?: number | null;

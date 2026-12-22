@@ -4,6 +4,7 @@
 import {
   Component,
   DoCheck,
+  ErrorHandler,
   OnDestroy,
   HostListener,
   inject,
@@ -15,6 +16,7 @@ import {
   Observable,
   forkJoin,
   fromEvent,
+  merge,
   of,
 } from 'rxjs';
 import {
@@ -35,6 +37,7 @@ import {
   CiteTeamResponses,
   CiteTeamResponsesStatus,
   Competency,
+  CompetencyAssertion,
   CompetencyFramework,
   DataField,
   DataValue,
@@ -57,6 +60,8 @@ import { MoveQuery } from 'src/app/data/move/move.query';
 import { CardQuery } from 'src/app/data/card/card.query';
 import { OrganizationQuery } from 'src/app/data/organization/organization.query';
 import { TeamQuery } from 'src/app/data/team/team.query';
+import { UserMselRoleQuery } from 'src/app/data/user-msel-role/user-msel-role.query';
+import { UserTeamRoleQuery } from 'src/app/data/user-team-role/user-team-role.query';
 import { MselCompetencyQuery } from 'src/app/data/msel-competency/msel-competency.query';
 import { MselCompetencyDataService } from 'src/app/data/msel-competency/msel-competency-data.service';
 import { TeamCompetencyQuery } from 'src/app/data/team-competency/team-competency.query';
@@ -85,7 +90,7 @@ import {
 } from '@angular/material/input';
 import { FormsModule } from '@angular/forms';
 import { MatIconButton, MatButton } from '@angular/material/button';
-import { MatSelect } from '@angular/material/select';
+import { MatSelect, MatSelectTrigger } from '@angular/material/select';
 import { MatOption } from '@angular/material/autocomplete';
 import { MatProgressBar } from '@angular/material/progress-bar';
 import { DatePipe, DOCUMENT, NgTemplateOutlet } from '@angular/common';
@@ -179,16 +184,48 @@ export interface AssessmentAssertion {
   contextKey: string;
   competency: Competency;
   teamId: string;
+  // the member assessed; both empty on an assertion that names none (one made before assertions were per member,
+  // or one whose names the API removed)
+  learnerId: string;
+  learnerName: string;
   scoreRaw: number | null;
   comment: string;
   assessor: string;
   timestamp: string;
 }
 
+/** A member of the assessed team, and why they cannot be rated, if they cannot. */
+export interface AssessableMember {
+  id: string;
+  name: string;
+  /** 'you' for the assessor, 'observer' for an observer, null when the member can be rated. */
+  ineligibleReason: 'you' | 'observer' | null;
+}
+
+/** A team's members as Assess Team offers them. */
+interface AssessableTeam {
+  members: AssessableMember[];
+  eligibleIds: string[];
+}
+
+/** The latest rating a member was given for a competency in a context. */
+interface MemberRating {
+  name: string;
+  levelId: string;
+  time: number;
+}
+
+/** One rating in the report, and every member it was given to. */
+interface ReportAssertion extends AssessmentAssertion {
+  learners: { id: string; name: string }[];
+}
+
 /** One competency rating on a row of a team's table: "T-1 Expert", and the assessor's comment if there is one. */
 export interface AssessmentRating {
   competency: Competency;
   level: string;
+  /** The members it was given to, when that is not the whole team; '' otherwise. */
+  members: string;
   comment: string;
 }
 
@@ -309,6 +346,7 @@ export function currentSession(statements: XApiStatement[]): XApiStatement[] {
     MatIconButton,
     MatSuffix,
     MatSelect,
+    MatSelectTrigger,
     MatOption,
     MatSortHeader,
     MatProgressBar,
@@ -343,6 +381,9 @@ export class AssessorViewComponent
   private settingsService = inject(ComnSettingsService);
   private mselCompetencyQuery = inject(MselCompetencyQuery);
   private mselCompetencyDataService = inject(MselCompetencyDataService);
+  private userTeamRoleQuery = inject(UserTeamRoleQuery);
+  private userMselRoleQuery = inject(UserMselRoleQuery);
+  private errorHandler = inject(ErrorHandler);
   private teamCompetencyQuery = inject(TeamCompetencyQuery);
   private teamCompetencyDataService = inject(TeamCompetencyDataService);
   private competencyFrameworkService = inject(CompetencyFrameworkService);
@@ -464,6 +505,14 @@ export class AssessorViewComponent
   >();
   // Contexts whose filter preselect is up to date with the filter, the teams and the competencies.
   private assertionTeamPreselected = new Set<string>();
+  // The members a rating goes to, keyed like eventRatings (context::team), once the assessor narrows them.
+  // No entry means every member who can be rated.
+  private assertionMembers = new Map<string, string[]>();
+  // Who holds each submitted rating, keyed like submittedAssertions, then by user id.
+  private memberRatings = new Map<string, Map<string, MemberRating>>();
+  // Each team's members and who of them can be rated, rebuilt after the teams or the roles change. The
+  // Members select is bound to the arrays in it, so they must stay the same between changes.
+  private assessableTeams = new Map<string, AssessableTeam>();
 
   // Team Responses: each team's CITE answers, keyed by team and move
   private teamResponses = new Map<string, TeamResponsesState>();
@@ -637,7 +686,16 @@ export class AssessorViewComponent
       .subscribe((teams) => {
         this.teamList = teams;
         this.assertionTeamPreselected.clear();
+        this.assessableTeams.clear();
       });
+
+    // Both kinds of role can make a member an observer, who is not assessed.
+    merge(
+      this.userTeamRoleQuery.selectAll(),
+      this.userMselRoleQuery.selectAll(),
+    )
+      .pipe(takeUntil(this.unsubscribe$))
+      .subscribe(() => this.assessableTeams.clear());
 
     this.mselCompetencyQuery
       .selectAll()
@@ -1818,7 +1876,8 @@ export class AssessorViewComponent
     )
       return;
 
-    for (const stmt of this.allMselStatements) {
+    // The statements are held oldest first, and the first one read for a rating is the one shown.
+    for (const stmt of [...this.allMselStatements].reverse()) {
       const assertion = this.readAssertion(stmt, this.eventStatements);
       if (!assertion) continue;
       const { contextKey, teamId, scoreRaw } = assertion;
@@ -1829,15 +1888,6 @@ export class AssessorViewComponent
           ? this.proficiencyLevels.find((pl) => pl.value === scoreRaw)
           : null;
 
-      const assertKey = `${contextKey}:${mc.competency.id}:${teamId}`;
-
-      if (this.submittedAssertions.has(assertKey)) continue;
-
-      const ratingData = {
-        levelId: matchedLevel?.id || '',
-        comment: assertion.comment,
-      };
-
       const keysToPopulate = [contextKey];
       if (!contextKey.startsWith('move-') && !contextKey.startsWith('group-')) {
         const nums = this.moveAndGroupNumbers[contextKey];
@@ -1846,6 +1896,30 @@ export class AssessorViewComponent
           keysToPopulate.push(`group-${+nums[0]}-${+nums[1]}`);
         }
       }
+
+      // before the check below: a rating already shown can have gone to other members too
+      if (assertion.learnerId) {
+        for (const ck of keysToPopulate) {
+          this.recordMemberRating(
+            `${ck}:${mc.competency.id}:${teamId}`,
+            assertion.learnerId,
+            {
+              name: assertion.learnerName,
+              levelId: matchedLevel?.id || '',
+              time: Date.parse(assertion.timestamp) || 0,
+            },
+          );
+        }
+      }
+
+      const assertKey = `${contextKey}:${mc.competency.id}:${teamId}`;
+
+      if (this.submittedAssertions.has(assertKey)) continue;
+
+      const ratingData = {
+        levelId: matchedLevel?.id || '',
+        comment: assertion.comment,
+      };
 
       for (const ck of keysToPopulate) {
         const ratingMapKey = teamId ? `${ck}::${teamId}` : ck;
@@ -1955,6 +2029,8 @@ export class AssessorViewComponent
       contextKey,
       competency: mc.competency,
       teamId: stmt.context?.team?.account?.name || '',
+      learnerId: current ? stmt.actor?.account?.name || '' : '',
+      learnerName: current ? agentName(stmt.actor) : '',
       scoreRaw: current
         ? typeof rating?.raw === 'number' && Number.isFinite(rating.raw)
           ? rating.raw
@@ -2661,8 +2737,186 @@ export class AssessorViewComponent
     }
   }
 
+  /**
+   * Whether the assessor can choose who on the context's team is rated: a team is chosen, its members are
+   * known, and the MSEL does not hide names. Without the choice a rating goes to the whole team.
+   */
+  canChooseMembers(contextKey: string): boolean {
+    if (this.hidesNames) return false;
+    const teamId = this.getAssertionTeam(contextKey);
+    return !!this.teamList.find((t) => t.id === teamId)?.users;
+  }
+
+  /** The members of the context's Assess Team, by name, those who cannot be rated included. */
+  getTeamMembers(contextKey: string): AssessableMember[] {
+    return this.assessableTeam(this.getAssertionTeam(contextKey)).members;
+  }
+
+  /** Whether the team has anyone who can be rated: a member who is neither the assessor nor an observer. */
+  canRateAnyMember(contextKey: string): boolean {
+    return (
+      this.assessableTeam(this.getAssertionTeam(contextKey)).eligibleIds
+        .length > 0
+    );
+  }
+
+  /** The ids of the members a rating in this context goes to: everyone who can be rated, until narrowed. */
+  getSelectedMembers(contextKey: string): string[] {
+    const { eligibleIds } = this.assessableTeam(
+      this.getAssertionTeam(contextKey),
+    );
+    return this.assertionMembers.get(this.ratingKey(contextKey)) ?? eligibleIds;
+  }
+
+  setSelectedMembers(contextKey: string, userIds: string[]) {
+    this.keepAssertionTeam(contextKey);
+    const { eligibleIds } = this.assessableTeam(
+      this.getAssertionTeam(contextKey),
+    );
+    const key = this.ratingKey(contextKey);
+    const selected = eligibleIds.filter((id) => userIds.includes(id));
+    if (selected.length === eligibleIds.length) {
+      this.assertionMembers.delete(key);
+    } else {
+      this.assertionMembers.set(key, selected);
+    }
+  }
+
+  /** The Members field's text: "All members", or the names selected. */
+  getSelectedMembersText(contextKey: string): string {
+    const selected = this.getSelectedMembers(contextKey);
+    return (
+      this.membersText(
+        this.getAssertionTeam(contextKey),
+        selected.map((id) => ({ id, name: '' })),
+      ) || 'All members'
+    );
+  }
+
+  /**
+   * Who a submitted rating went to: '' when nobody is named, "all members", names, or, when members were
+   * rated differently, the names at each level: "Novice: Bob; Expert: Alice".
+   */
+  getRatedMembersText(contextKey: string, competencyId: string): string {
+    if (this.hidesNames) return '';
+    const rated = this.memberRatings.get(
+      this.assertionKey(contextKey, competencyId),
+    );
+    if (!rated?.size) return '';
+    const teamId = this.getAssertionTeam(contextKey);
+    const byLevel = new Map<string, { id: string; name: string }[]>();
+    for (const [id, { name, levelId }] of rated) {
+      byLevel.set(levelId, [...(byLevel.get(levelId) ?? []), { id, name }]);
+    }
+    if (byLevel.size === 1) {
+      const [members] = byLevel.values();
+      return `to ${this.membersText(teamId, members) || 'all members'}`;
+    }
+    const levels = this.proficiencyLevels.filter((l) => byLevel.has(l.id));
+    return [
+      ...levels.map((l) => ({ id: l.id, name: l.name })),
+      ...(byLevel.has('') ? [{ id: '', name: 'No rating' }] : []),
+    ]
+      .map((l) => `${l.name}: ${this.memberNames(teamId, byLevel.get(l.id))}`)
+      .join('; ');
+  }
+
+  /** The members' names, or '' when they are everyone on the team who can be rated. */
+  private membersText(
+    teamId: string,
+    members: { id: string; name: string }[],
+  ): string {
+    const { eligibleIds } = this.assessableTeam(teamId);
+    const ids = new Set(members.map((m) => m.id));
+    if (eligibleIds.length > 0 && eligibleIds.every((id) => ids.has(id)))
+      return '';
+    return this.memberNames(teamId, members);
+  }
+
+  // A member who has left the team keeps the name the statement gave them.
+  private memberNames(
+    teamId: string,
+    members: { id: string; name: string }[],
+  ): string {
+    const onTeam = this.assessableTeam(teamId).members;
+    return members
+      .map((m) => onTeam.find((t) => t.id === m.id)?.name || m.name || m.id)
+      .sort((a, b) => a.localeCompare(b))
+      .join(', ');
+  }
+
+  /** Keeps a member's latest rating. */
+  private recordMemberRating(
+    assertionKey: string,
+    userId: string,
+    rating: MemberRating,
+  ) {
+    if (!this.memberRatings.has(assertionKey))
+      this.memberRatings.set(assertionKey, new Map());
+    const members = this.memberRatings.get(assertionKey);
+    const known = members.get(userId);
+    if (!known || rating.time > known.time) members.set(userId, rating);
+  }
+
+  /**
+   * The team's members and who of them can be rated, by the API's rule: not the assessor, nor an observer
+   * by team role or by Gallery role.
+   */
+  private assessableTeam(teamId: string): AssessableTeam {
+    const assessorId = this.loggedInUserId();
+    const cacheKey = `${teamId}|${assessorId ?? ''}`;
+    const cached = this.assessableTeams.get(cacheKey);
+    if (cached) return cached;
+
+    const observerIds = new Set([
+      ...this.userTeamRoleQuery
+        .getAll()
+        .filter(
+          (r) => r.teamId === teamId && r.role?.toLowerCase() === 'observer',
+        )
+        .map((r) => r.userId),
+      ...this.userMselRoleQuery
+        .getAll()
+        .filter(
+          (r) =>
+            r.mselId === this.msel.id && r.galleryExhibitRole === 'Observer',
+        )
+        .map((r) => r.userId),
+    ]);
+    const members = (this.teamList.find((t) => t.id === teamId)?.users ?? [])
+      .map((user): AssessableMember => ({
+        id: user.id,
+        name: user.name || '',
+        ineligibleReason:
+          user.id === assessorId
+            ? 'you'
+            : observerIds.has(user.id)
+              ? 'observer'
+              : null,
+      }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+    const eligibleIds = members
+      .filter((m) => !m.ineligibleReason)
+      .map((m) => m.id);
+    const team = { members, eligibleIds };
+    this.assessableTeams.set(cacheKey, team);
+
+    // someone chosen may have left the team or become an observer since
+    for (const [key, selected] of this.assertionMembers) {
+      if (key.endsWith(`::${teamId}`))
+        this.assertionMembers.set(
+          key,
+          selected.filter((id) => eligibleIds.includes(id)),
+        );
+    }
+    return team;
+  }
+
   /** Forgets every context's Assess Team, for another MSEL: its moves and events reuse the keys. */
   private resetAssertionTeams() {
+    this.assertionMembers.clear();
+    this.memberRatings.clear();
+    this.assessableTeams.clear();
     this.assertionTeam.clear();
     this.assertionTeamSource.clear();
     this.assertionTeamPreselected.clear();
@@ -2934,6 +3188,8 @@ export class AssessorViewComponent
     return (
       !!rating.levelId &&
       !!teamId &&
+      (!this.canChooseMembers(eventId) ||
+        this.getSelectedMembers(eventId).length > 0) &&
       !this.submittingAssertions.has(this.assertionKey(eventId, competencyId))
     );
   }
@@ -2952,17 +3208,25 @@ export class AssessorViewComponent
       alert('Please select a team before submitting a competency assertion.');
       return;
     }
+    const choosing = this.canChooseMembers(contextKey);
+    const memberIds = choosing ? this.getSelectedMembers(contextKey) : [];
+    if (choosing && memberIds.length === 0) return;
     const key = this.assertionKey(contextKey, competencyId);
     this.submittingAssertions.add(key);
 
     const baseUrl = this.apiUrl.endsWith('/') ? this.apiUrl : this.apiUrl + '/';
-    const body: any = {
+    const body: CompetencyAssertion = {
       mselId: this.msel.id,
       competencyId: competencyId,
       teamId: teamId || null,
       proficiencyLevelId: rating.levelId,
       comment: rating.comment || null,
     };
+
+    // with no ids the API rates everyone on the team who can be, so they are sent only once narrowed
+    if (choosing && this.assertionMembers.has(this.ratingKey(contextKey))) {
+      body.userIds = memberIds;
+    }
 
     if (contextKey.startsWith('move-')) {
       body.moveNumber = parseInt(contextKey.replace('move-', ''), 10);
@@ -2978,9 +3242,18 @@ export class AssessorViewComponent
       next: () => {
         this.submittingAssertions.delete(key);
         this.submittedAssertions.add(key);
+        for (const id of memberIds) {
+          this.recordMemberRating(key, id, {
+            name: '',
+            levelId: rating.levelId,
+            time: Date.now(),
+          });
+        }
       },
-      error: () => {
+      error: (err) => {
         this.submittingAssertions.delete(key);
+        // the API says why, for one a member who has just left the team
+        this.errorHandler.handleError(err);
       },
     });
   }
@@ -3155,17 +3428,24 @@ export class AssessorViewComponent
       ),
     );
     const mselEventIds = new Set(this.mselScenarioEvents.map((e) => e.id));
-    const latestByKey = new Map<string, AssessmentAssertion>();
+    // the latest rating of each member; one that names no member is the whole team's, so it and the members'
+    // ratings replace each other
+    const latestByKey = new Map<string, Map<string, AssessmentAssertion>>();
     for (const stmt of read) {
       const assertion = this.readAssertion(stmt, mselEventIds);
       if (assertion) {
-        latestByKey.set(
-          `${assertion.contextKey}:${assertion.competency.id}:${assertion.teamId}`,
-          assertion,
-        );
+        const key = `${assertion.contextKey}:${assertion.competency.id}:${assertion.teamId}`;
+        const latest =
+          latestByKey.get(key) ?? new Map<string, AssessmentAssertion>();
+        if (assertion.learnerId) latest.delete('');
+        else latest.clear();
+        latest.set(assertion.learnerId, assertion);
+        latestByKey.set(key, latest);
       }
     }
-    const assertions = [...latestByKey.values()];
+    const assertions = [...latestByKey.values()].flatMap((latest) =>
+      this.shareRatings([...latest.values()]),
+    );
 
     const levelName = (scoreRaw: number | null): string => {
       if (scoreRaw == null) return 'No rating';
@@ -3180,9 +3460,15 @@ export class AssessorViewComponent
       ...scaleNames.filter((n) => usedLevels.has(n)),
       ...[...usedLevels].filter((n) => !scaleNames.includes(n)).sort(),
     ];
+    // a team counts once at a level for a competency on an inject, however many members or comments that took
     const countLevels = (list: AssessmentAssertion[]) =>
       levels.map(
-        (level) => list.filter((a) => levelName(a.scoreRaw) === level).length,
+        (level) =>
+          new Set(
+            list
+              .filter((a) => levelName(a.scoreRaw) === level)
+              .map((a) => `${a.contextKey}:${a.competency.id}:${a.teamId}`),
+          ).size,
       );
 
     const events = [...this.mselScenarioEvents]
@@ -3296,7 +3582,7 @@ export class AssessorViewComponent
       const mine = assertions.filter((a) =>
         section.teamId ? a.teamId === section.teamId : !teamIds.has(a.teamId),
       );
-      const byContext = new Map<string, AssessmentAssertion[]>();
+      const byContext = new Map<string, ReportAssertion[]>();
       for (const a of mine)
         byContext.set(a.contextKey, [
           ...(byContext.get(a.contextKey) ?? []),
@@ -3311,6 +3597,9 @@ export class AssessorViewComponent
           .map((a) => ({
             competency: a.competency,
             level: levelName(a.scoreRaw),
+            members: a.learners.length
+              ? this.membersText(a.teamId, a.learners)
+              : '',
             comment: a.comment,
           }))
           .sort((x, y) =>
@@ -3362,6 +3651,18 @@ export class AssessorViewComponent
       injectCount: events.length,
       statementsUnavailable: statements === null,
     };
+  }
+
+  // Members given the same rating and comment share one, as they did when the assessor submitted it.
+  private shareRatings(latest: AssessmentAssertion[]): ReportAssertion[] {
+    const shared = new Map<string, ReportAssertion>();
+    for (const a of latest) {
+      const key = JSON.stringify([a.scoreRaw, a.comment]);
+      if (!shared.has(key)) shared.set(key, { ...a, learners: [] });
+      if (a.learnerId)
+        shared.get(key).learners.push({ id: a.learnerId, name: a.learnerName });
+    }
+    return [...shared.values()];
   }
 
   // the moves that have a description, which says what each move is for

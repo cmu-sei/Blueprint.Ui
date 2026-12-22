@@ -677,7 +677,8 @@ project root for license information or contact permission@sei.cmu.edu for full 
               @if (report.levels.length) {
                 <p class="report-note">
                   Level columns count the latest rating of each competency, for
-                  each team, on each inject, move or group.
+                  each team, on each inject, move or group. A team whose members
+                  were rated differently counts once at each level.
                 </p>
               }
             </section>
@@ -709,15 +710,17 @@ project root for license information or contact permission@sei.cmu.edu for full 
                           </td>
                           <td>{{ row.title }}</td>
                           <td>
-                            @for (
-                              rating of row.ratings;
-                              track rating.competency.id
-                            ) {
+                            @for (rating of row.ratings; track $index) {
                               <div class="rating">
                                 <span class="rating-level"
                                   >{{ rating.competency.idNumber }}
                                   {{ rating.level }}</span
                                 >
+                                @if (rating.members) {
+                                  <span class="rating-members"
+                                    >&ngsp;({{ rating.members }})</span
+                                  >
+                                }
                                 @if (rating.comment) {
                                   <span class="rating-comment"
                                     >&ngsp;{{ rating.comment }}</span
@@ -1053,6 +1056,44 @@ project root for license information or contact permission@sei.cmu.edu for full 
               }
             </mat-select>
           </mat-form-field>
+          @if (canChooseMembers(contextKey)) {
+            <mat-form-field
+              class="assessment-team-field"
+              subscriptSizing="dynamic"
+            >
+              <mat-label>Members</mat-label>
+              <mat-select
+                [value]="getSelectedMembers(contextKey)"
+                (selectionChange)="setSelectedMembers(contextKey, $event.value)"
+                multiple
+              >
+                <mat-select-trigger>{{
+                  getSelectedMembersText(contextKey)
+                }}</mat-select-trigger>
+                @for (member of getTeamMembers(contextKey); track member.id) {
+                  <mat-option
+                    [value]="member.id"
+                    [disabled]="!!member.ineligibleReason"
+                    >{{ member.name
+                    }}{{
+                      member.ineligibleReason
+                        ? ' (' + member.ineligibleReason + ')'
+                        : ''
+                    }}</mat-option
+                  >
+                }
+              </mat-select>
+            </mat-form-field>
+            @if (getSelectedMembers(contextKey).length === 0) {
+              <div class="no-competencies">
+                {{
+                  canRateAnyMember(contextKey)
+                    ? 'Choose at least one member to rate.'
+                    : 'Nobody on this team can be rated.'
+                }}
+              </div>
+            }
+          }
         }
         <div class="competency-ratings">
           @for (comp of competencies; track comp.id) {
@@ -1085,6 +1126,12 @@ project root for license information or contact permission@sei.cmu.edu for full 
                   }
                 </div>
               </div>
+              @if (submitted) {
+                @let ratedMembers = getRatedMembersText(contextKey, comp.id);
+                @if (ratedMembers) {
+                  <div class="rating-submitted-members">{{ ratedMembers }}</div>
+                }
+              }
               <div class="rating-fields">
                 <mat-form-field
                   class="rating-level-field"

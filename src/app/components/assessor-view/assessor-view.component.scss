@@ -700,6 +700,13 @@ td {
   font-weight: 500;
 }
 
+.rating-submitted-members {
+  margin: 2px 0 6px;
+  font-size: 11px;
+  overflow-wrap: anywhere;
+  color: var(--mat-sys-on-surface-variant);
+}
+
 .assessment-panel-empty {
   color: var(--mat-sys-on-surface-variant);
 }
