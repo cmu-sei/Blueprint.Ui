@@ -56,7 +56,7 @@ const USAGE: AiUsageSummary = {
 
 async function renderUsage(
   answer: (...args: string[]) => unknown,
-  permissions: 'ViewAiCosts'[] = ['ViewAiCosts'],
+  permissions: 'ViewAICosts'[] = ['ViewAICosts'],
 ) {
   const getMselAiUsage = vi.fn(answer);
   const progress = new Subject<AiDraftProgress>();
@@ -201,7 +201,7 @@ describe('AiUsageComponent', () => {
   });
 
   /**
-   * Verifies: a model with no price is left out of the total, which still shows for the rest, and is named so it can be priced.
+   * Verifies: a model with no price is left out of the total, which still shows for the rest, and is named.
    * Interacts with: AiUsageService.getMselAiUsage.
    * Data: the usage above with the photo model unpriced; the rest comes to $0.53.
    */
@@ -220,8 +220,41 @@ describe('AiUsageComponent', () => {
     ).toBeInTheDocument();
     expect(
       screen.getByText(
-        /The estimate leaves out stability\.stable-image-core-v1:1, which has no price set/,
+        /leaves out calls to stability\.stable-image-core-v1:1 recorded without a cost\. .* applies to later calls only/,
       ),
+    ).toBeInTheDocument();
+  });
+
+  /**
+   * Verifies: a total of zero is an estimate, not the lack of one, so it shows as $0.00 and the note says what it leaves out.
+   * Interacts with: AiUsageService.getMselAiUsage.
+   * Data: one free operation, and one on other-model recorded without a cost.
+   */
+  it('shows a free total as $0.00 beside the unpriced calls', async () => {
+    await renderUsage(() =>
+      of({
+        ...USAGE,
+        estimatedCostMicros: 0,
+        unpriced: ['other-model'],
+        byOperation: [
+          { ...USAGE.byOperation[0], estimatedCostMicros: 0 },
+          { ...USAGE.byOperation[1], estimatedCostMicros: null },
+        ],
+      }),
+    );
+
+    expect(
+      screen.getByText(/about \$0\.00 at list prices/),
+    ).toBeInTheDocument();
+    const rows = screen.getAllByRole('row');
+    expect(rows[1]).toHaveTextContent('$0.00');
+    expect(rows[2]).not.toHaveTextContent('$');
+
+    expect(screen.getByRole('row', { name: /^Total/ })).toHaveTextContent(
+      '$0.00',
+    );
+    expect(
+      screen.getByText(/The estimate leaves out calls to other-model/),
     ).toBeInTheDocument();
   });
 
@@ -242,7 +275,9 @@ describe('AiUsageComponent', () => {
 
     expect(screen.queryByText(/at list prices/)).not.toBeInTheDocument();
     expect(
-      screen.getByText(/The estimate leaves out other-model/),
+      screen.getByText(
+        /There is no cost estimate: the calls to other-model were recorded without a cost/,
+      ),
     ).toBeInTheDocument();
   });
 
@@ -373,15 +408,15 @@ describe('AiUsageComponent', () => {
   });
 
   /**
-   * Verifies: without ViewAiCosts the table has no cost column, no dollar total and no unpriced-model note, even if the API sent costs.
+   * Verifies: without ViewAICosts the table has no cost column, no dollar total and no unpriced-model note, even if the API sent costs.
    * Interacts with: PermissionDataService (real, stubbed grants), AiUsageService.getMselAiUsage (stub).
-   * Data: the priced usage answer, a viewer without ViewAiCosts.
+   * Data: the priced usage answer with an unpriced model, a viewer without ViewAICosts.
    */
-  it('shows no costs without ViewAiCosts', async () => {
-    await renderUsage(() => of(USAGE), []);
+  it('shows no costs without ViewAICosts', async () => {
+    await renderUsage(() => of({ ...USAGE, unpriced: ['other-model'] }), []);
 
     expect(screen.queryByText('Estimated cost')).not.toBeInTheDocument();
     expect(screen.queryByText(/\$\d/)).not.toBeInTheDocument();
-    expect(screen.queryByText(/no price set/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/other-model/)).not.toBeInTheDocument();
   });
 });

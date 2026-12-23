@@ -576,7 +576,7 @@ describe('MselInfoComponent', () => {
    */
   it('writes the page being edited with AI', async () => {
     const { fixture } = await renderInfo({
-      permissions: [SystemPermission.UseAi],
+      permissions: [SystemPermission.UseAI],
       myRoles: [MselRole.Owner],
     });
     const info = fixture.componentInstance as unknown as {
@@ -619,7 +619,7 @@ describe('MselInfoComponent', () => {
    */
   it('writes a page with AI from its tab', async () => {
     const { fixture } = await renderInfo({
-      permissions: [SystemPermission.UseAi],
+      permissions: [SystemPermission.UseAI],
       myRoles: [MselRole.Owner],
     });
     const info = fixture.componentInstance as unknown as {
@@ -1673,7 +1673,7 @@ describe('MselInfoComponent', () => {
      */
     it('opens the picture dialog for the MSEL', async () => {
       const { fixture, imageApi } = await renderInfo({
-        permissions: [SystemPermission.UseAi],
+        permissions: [SystemPermission.UseAI],
         myRoles: [MselRole.Owner],
       });
       // the harness gives the component an empty MatDialog, so the real dialog, its focus trap and its animations stay out of the test
@@ -1707,10 +1707,10 @@ describe('MselInfoComponent', () => {
     });
 
     /**
-     * Verifies: an owner without UseAi who opens the card image at full size is not offered a new generated one, since
+     * Verifies: an owner without UseAI who opens the card image at full size is not offered a new generated one, since
      * making a picture is an AI call.
      */
-    it('opens the image without Generate for an owner without UseAi', async () => {
+    it('opens the image without Generate for an owner without UseAI', async () => {
       const { fixture } = await renderInfo({ myRoles: [MselRole.Owner] });
       const info = fixture.componentInstance as unknown as {
         dialog: Pick<MatDialog, 'open'>;

@@ -52,8 +52,8 @@ export class MselAiBuildComponent {
   private permissionDataService = inject(PermissionDataService);
 
   // AI is a permission of its own, on top of editing
-  canUseAi(): boolean {
-    return this.permissionDataService.canUseAi();
+  canUseAI(): boolean {
+    return this.permissionDataService.canUseAI();
   }
   private buildService = inject(MselAiBuildService);
   private api = inject(MselBuildService);

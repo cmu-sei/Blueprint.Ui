@@ -286,7 +286,7 @@ async function renderEventEdit(
       { replace: AutomationTaskListComponent, with: AutomationTaskListStub },
     ],
     providers: [
-      ...permissionDataProviders({ system: ['UseAi'] }),
+      ...permissionDataProviders({ system: ['UseAI'] }),
       { provide: MAT_DIALOG_DATA, useValue: data },
       {
         provide: AutomationService,

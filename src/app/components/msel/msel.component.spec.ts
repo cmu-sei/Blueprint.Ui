@@ -231,8 +231,8 @@ async function renderMsel(
     ),
   } satisfies ApiStub<MselExecutionService>;
   // the Facilitator View tab and Ask AI depend on the system permissions, which the component loads itself;
-  // UseAi decides only Ask AI and the build
-  const permissionApis = permissionApiStubs({ system: ['UseAi'] });
+  // UseAI decides only Ask AI and the build
+  const permissionApis = permissionApiStubs({ system: ['UseAI'] });
   const xApi = { viewedMsel: vi.fn(() => of(null)) } satisfies Pick<
     XApiService,
     'viewedMsel'
@@ -724,7 +724,7 @@ describe('MselComponent', () => {
    * opening it reads the MSEL's tasks, exercise runs and position.
    * Interacts with: MselComponent.getTabListItems, updateFacilitatorAccess, FacilitatorViewStub input, the automation and
    * execution endpoints (stubs).
-   * Data: the user holds one MSEL role per row; no system permission but UseAi.
+   * Data: the user holds one MSEL role per row; no system permission but UseAI.
    */
   it.each([
     { role: MselRole.Facilitator, canFacilitate: true },
@@ -761,7 +761,7 @@ describe('MselComponent', () => {
   /**
    * Verifies: an Evaluator, a Viewer and a Move Editor are not offered the Facilitator View tab.
    * Interacts with: MselComponent.getTabListItems.
-   * Data: one MSEL role per row; no system permission but UseAi.
+   * Data: one MSEL role per row; no system permission but UseAI.
    */
   it.each([MselRole.Evaluator, MselRole.Viewer, MselRole.MoveEditor])(
     'hides the Facilitator View from a %s',
