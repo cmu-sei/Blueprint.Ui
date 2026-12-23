@@ -410,7 +410,7 @@ async function renderAssessorView(
   } = {},
 ) {
   const {
-    canEditCheckboxes = false,
+    canEditCheckboxes = true,
     moves = [],
     fields = FIELDS,
     values = VALUES,
@@ -2877,6 +2877,40 @@ describe('AssessorViewComponent', () => {
           .nativeElement,
       ).toBe(comment);
     });
+
+    /**
+     * Verifies: a user who can't change the checkboxes can't rate either, and is told who can; Assess Team still works, since it also picks whose CITE answers are shown.
+     * Interacts with: toggleMoveExpand (move header clicked), the rating card controls.
+     * Data: Move 1 with competency T0001; canEditCheckboxes false, then true (near miss).
+     */
+    it.each([false, true])(
+      'offers the rating controls with canEditCheckboxes %s',
+      async (canEditCheckboxes) => {
+        const { fixture } = await renderAssessorView({
+          ...ASSESSABLE,
+          canEditCheckboxes,
+        });
+        await openMove(fixture);
+
+        const isDisabled = (role: string, name: string) => {
+          const control = screen.getByRole(role, { name });
+          return (
+            control.hasAttribute('disabled') ||
+            control.getAttribute('aria-disabled') === 'true'
+          );
+        };
+        expect(isDisabled('combobox', 'Rating')).toBe(!canEditCheckboxes);
+        expect(isDisabled('textbox', 'Comment')).toBe(!canEditCheckboxes);
+        // nothing is rated yet, so it is disabled either way
+        expect(isDisabled('button', 'Submit assertion')).toBe(true);
+        expect(isDisabled('combobox', 'Assess Team')).toBe(false);
+        expect(
+          screen.queryAllByText(
+            'Only an Owner or Evaluator of this MSEL can rate teams.',
+          ),
+        ).toHaveLength(canEditCheckboxes ? 0 : 1);
+      },
+    );
   });
 
   describe('Team Responses', () => {

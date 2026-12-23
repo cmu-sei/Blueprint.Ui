@@ -352,6 +352,7 @@ export class AssessorViewComponent
 
   readonly loggedInUserId = input<string>(undefined);
   readonly userTheme = input<Theme>(undefined);
+  // Whether the user can change the Checkbox fields and rate teams, which the API allows to the same users.
   readonly canEditCheckboxes = input(false);
   // On the standalone assessor page there is no Data Fields tab beside this view,
   // so the empty state says where the fields are chosen instead of pointing at the tab.

@@ -1054,6 +1054,11 @@ project root for license information or contact permission@sei.cmu.edu for full 
             </mat-select>
           </mat-form-field>
         }
+        @if (!canEditCheckboxes()) {
+          <div class="no-competencies">
+            Only an Owner or Evaluator of this MSEL can rate teams.
+          </div>
+        }
         <div class="competency-ratings">
           @for (comp of competencies; track comp.id) {
             @let submitted = isRatingSubmitted(contextKey, comp.id);
@@ -1071,7 +1076,10 @@ project root for license information or contact permission@sei.cmu.edu for full 
                   <button
                     mat-icon-button
                     class="rating-submit-button"
-                    [disabled]="!canSubmitRating(contextKey, comp.id)"
+                    [disabled]="
+                      !canEditCheckboxes() ||
+                      !canSubmitRating(contextKey, comp.id)
+                    "
                     (click)="submitRating(contextKey, comp.id)"
                     title="Submit assertion"
                   >
@@ -1093,6 +1101,7 @@ project root for license information or contact permission@sei.cmu.edu for full 
                   <mat-label>Rating</mat-label>
                   <mat-select
                     [value]="rating.levelId"
+                    [disabled]="!canEditCheckboxes()"
                     (selectionChange)="
                       setRatingLevel(contextKey, comp.id, $event.value)
                     "
@@ -1114,6 +1123,7 @@ project root for license information or contact permission@sei.cmu.edu for full 
                     cdkTextareaAutosize
                     cdkAutosizeMinRows="1"
                     [value]="rating.comment"
+                    [disabled]="!canEditCheckboxes()"
                     (input)="
                       setRatingComment(contextKey, comp.id, $event.target.value)
                     "
