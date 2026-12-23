@@ -410,7 +410,7 @@ async function renderAssessorView(
   } = {},
 ) {
   const {
-    canEditCheckboxes = false,
+    canEditCheckboxes = true,
     moves = [],
     fields = FIELDS,
     values = VALUES,
@@ -2787,6 +2787,46 @@ describe('AssessorViewComponent', () => {
         });
 
         /**
+         * Verifies: a rating already submitted shows to a user who can't rate, with both submit buttons off, saying why, and sending nothing when clicked.
+         * Interacts with: syncAssertionsFromStatements (on load), the rating card controls, Submit All, HttpClient POST api/xapi/assertions (HttpTestingController).
+         * Data: Blue's T0001 assertion; canEditCheckboxes false, then true (near miss).
+         */
+        it.each([false, true])(
+          'offers to submit a loaded rating with canEditCheckboxes %s',
+          async (canEditCheckboxes) => {
+            const { fixture } = await renderAssessorView({
+              ...SUBMITTED,
+              canEditCheckboxes,
+            });
+
+            const user = await openMove(fixture, [BLUE_ASSERTION]);
+
+            expect(
+              screen.getByRole('combobox', { name: 'Rating' }),
+            ).toHaveTextContent('Proficient (3)');
+            for (const name of ['Submit assertion', 'Submit All']) {
+              const button = screen.getByRole('button', {
+                name: canEditCheckboxes ? name : `${name} (not available)`,
+              });
+              if (!canEditCheckboxes) {
+                expect(button).toHaveAttribute('aria-disabled', 'true');
+                expect(button).not.toHaveAttribute('disabled');
+                expect(button).toHaveAccessibleDescription(
+                  'Rating teams needs the EditMsels permission, or the Owner or Evaluator role on this MSEL.',
+                );
+              }
+              await user.click(button);
+              const sent = TestBed.inject(HttpTestingController).match((req) =>
+                req.url.endsWith('api/xapi/assertions'),
+              );
+              expect(sent).toHaveLength(canEditCheckboxes ? 1 : 0);
+              sent.forEach((req) => req.flush(null));
+              fixture.detectChanges();
+            }
+          },
+        );
+
+        /**
          * Verifies: a team picked by hand, or chosen by the Team filter, is kept when Refresh evidence brings in another team's assertion.
          * Interacts with: Refresh evidence (refreshStatements → distributeStatements → syncAssertionsFromStatements), Assess Team mat-select, filterByTeams.
          * Data: EXCON picked by hand, or the filter set to EXCON; the refresh returns Blue's T0001 assertion.
@@ -2877,6 +2917,73 @@ describe('AssessorViewComponent', () => {
           .nativeElement,
       ).toBe(comment);
     });
+
+    /**
+     * Verifies: a template says why it can't be rated on the standalone page only; in the editor the missing permission is the reason.
+     * Interacts with: cannotRateReason, the rating panel.
+     * Data: a template with Move 1 and competency T0001; canEditCheckboxes false; standalone true, then false (near miss).
+     */
+    it.each([
+      { standalone: true, reason: /on a template here/ },
+      { standalone: false, reason: /needs the EditMsels permission/ },
+    ])(
+      'gives the reason for a template with standalone $standalone',
+      async ({ standalone, reason }) => {
+        const { fixture } = await renderAssessorView({
+          ...ASSESSABLE,
+          msel: { ...MSEL, isTemplate: true },
+          canEditCheckboxes: false,
+          standalone,
+        });
+        await openMove(fixture);
+
+        expect(
+          screen.getByText(reason, { selector: '.no-competencies' }),
+        ).toBeInTheDocument();
+      },
+    );
+
+    /**
+     * Verifies: a user who can't change the checkboxes can't rate either, and is told who can; Assess Team still works, since it also picks whose CITE answers are shown.
+     * Interacts with: toggleMoveExpand (move header clicked), the rating card controls.
+     * Data: Move 1 with competency T0001; canEditCheckboxes false, then true (near miss).
+     */
+    it.each([false, true])(
+      'offers the rating controls with canEditCheckboxes %s',
+      async (canEditCheckboxes) => {
+        const { fixture } = await renderAssessorView({
+          ...ASSESSABLE,
+          canEditCheckboxes,
+        });
+        await openMove(fixture);
+
+        const isDisabled = (role: string, name: string) => {
+          const control = screen.getByRole(role, { name });
+          return (
+            control.hasAttribute('disabled') ||
+            control.getAttribute('aria-disabled') === 'true'
+          );
+        };
+        expect(isDisabled('combobox', 'Rating')).toBe(!canEditCheckboxes);
+        expect(isDisabled('textbox', 'Comment')).toBe(!canEditCheckboxes);
+        // nothing is rated yet, so it is disabled either way
+        expect(
+          isDisabled(
+            'button',
+            canEditCheckboxes
+              ? 'Submit assertion'
+              : 'Submit assertion (not available)',
+          ),
+        ).toBe(true);
+        expect(isDisabled('combobox', 'Assess Team')).toBe(false);
+        expect(
+          screen.queryAllByText(
+            'Rating teams needs the EditMsels permission, or the Owner or Evaluator role on this MSEL.',
+            { selector: '.no-competencies' },
+          ),
+        ).toHaveLength(canEditCheckboxes ? 0 : 1);
+      },
+    );
   });
 
   describe('Team Responses', () => {

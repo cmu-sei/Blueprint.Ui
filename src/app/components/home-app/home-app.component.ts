@@ -86,7 +86,6 @@ export class HomeAppComponent implements OnDestroy, OnInit {
   username = '';
   canAccessAdminSection = false;
   canEditMsels = false;
-  canEditCheckboxes = false;
   isAuthorizedUser = false;
   isSidebarOpen = true;
   private unsubscribe$ = new Subject();
@@ -175,10 +174,6 @@ export class HomeAppComponent implements OnDestroy, OnInit {
         this.permissionDataService.canViewAdministration();
       this.canEditMsels = this.permissionDataService.hasPermission(
         SystemPermission.EditMsels,
-      );
-      // Admins (ContentDevelopers/SystemAdmins) can edit checkboxes
-      this.canEditCheckboxes = this.permissionDataService.hasPermission(
-        SystemPermission.CreateMsels,
       );
     });
     // Start SignalR connection

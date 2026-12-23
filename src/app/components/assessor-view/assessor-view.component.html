@@ -1054,6 +1054,11 @@ project root for license information or contact permission@sei.cmu.edu for full 
             </mat-select>
           </mat-form-field>
         }
+        @if (!canEditCheckboxes()) {
+          <div class="no-competencies">
+            {{ cannotRateReason() }}
+          </div>
+        }
         <div class="competency-ratings">
           @for (comp of competencies; track comp.id) {
             @let submitted = isRatingSubmitted(contextKey, comp.id);
@@ -1071,9 +1076,22 @@ project root for license information or contact permission@sei.cmu.edu for full 
                   <button
                     mat-icon-button
                     class="rating-submit-button"
-                    [disabled]="!canSubmitRating(contextKey, comp.id)"
+                    [disabled]="
+                      !canEditCheckboxes() ||
+                      !canSubmitRating(contextKey, comp.id)
+                    "
+                    [disabledInteractive]="!canEditCheckboxes()"
                     (click)="submitRating(contextKey, comp.id)"
-                    title="Submit assertion"
+                    [matTooltip]="
+                      canEditCheckboxes()
+                        ? 'Submit assertion'
+                        : cannotRateReason()
+                    "
+                    [attr.aria-label]="
+                      canEditCheckboxes()
+                        ? 'Submit assertion'
+                        : 'Submit assertion (not available)'
+                    "
                   >
                     <mat-icon class="mdi-18px" fontIcon="mdi-send" />
                   </button>
@@ -1093,6 +1111,7 @@ project root for license information or contact permission@sei.cmu.edu for full 
                   <mat-label>Rating</mat-label>
                   <mat-select
                     [value]="rating.levelId"
+                    [disabled]="!canEditCheckboxes()"
                     (selectionChange)="
                       setRatingLevel(contextKey, comp.id, $event.value)
                     "
@@ -1114,6 +1133,7 @@ project root for license information or contact permission@sei.cmu.edu for full 
                     cdkTextareaAutosize
                     cdkAutosizeMinRows="1"
                     [value]="rating.comment"
+                    [disabled]="!canEditCheckboxes()"
                     (input)="
                       setRatingComment(contextKey, comp.id, $event.target.value)
                     "
@@ -1127,7 +1147,14 @@ project root for license information or contact permission@sei.cmu.edu for full 
           <div class="assessment-actions">
             <button
               mat-stroked-button
-              [disabled]="!hasAnySubmittableRatings(contextKey)"
+              [disabled]="
+                !canEditCheckboxes() || !hasAnySubmittableRatings(contextKey)
+              "
+              [disabledInteractive]="!canEditCheckboxes()"
+              [matTooltip]="canEditCheckboxes() ? '' : cannotRateReason()"
+              [attr.aria-label]="
+                canEditCheckboxes() ? null : 'Submit All (not available)'
+              "
               (click)="submitAllRatings(contextKey)"
               class="submit-all-button"
             >

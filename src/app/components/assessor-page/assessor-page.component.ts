@@ -85,7 +85,7 @@ export class AssessorPageComponent implements OnDestroy, OnInit {
   canViewAssessorPage = false;
   // Whether the user may change which data fields the assessor view shows.
   canChooseAssessorFields = false;
-  isSystemAdmin = false;
+  private canViewMsels = false;
   private canEditMsels = false;
 
   constructor() {
@@ -149,13 +149,13 @@ export class AssessorPageComponent implements OnDestroy, OnInit {
         this.updateRolePermissions();
       });
 
-    // Load permissions and check system admin
+    // Load permissions
     this.permissionDataService
       .load()
       .pipe(takeUntil(this.unsubscribe$))
       .subscribe(() => {
-        this.isSystemAdmin = this.permissionDataService.hasPermission(
-          SystemPermission.CreateMsels,
+        this.canViewMsels = this.permissionDataService.hasPermission(
+          SystemPermission.ViewMsels,
         );
         this.canEditMsels = this.permissionDataService.hasPermission(
           SystemPermission.EditMsels,
@@ -197,12 +197,12 @@ export class AssessorPageComponent implements OnDestroy, OnInit {
     this.canViewAssessorPage = canViewAssessor(
       msel,
       this.loggedInUserId,
-      this.isSystemAdmin,
+      this.canViewMsels,
     );
     this.canEditAssessorPage = canAssess(
       msel,
       this.loggedInUserId,
-      this.isSystemAdmin,
+      this.canEditMsels,
     );
   }
 
@@ -216,7 +216,7 @@ export class AssessorPageComponent implements OnDestroy, OnInit {
   }
 
   // The API's rule for changing a MSEL's data fields: EditMsels, the MSEL's
-  // creator, or an Owner or Editor on it. CreateMsels alone is not enough.
+  // creator, or an Owner or Editor on it.
   // The API also wants an Owner or Editor to be in one of the MSEL's units,
   // which this page cannot see; those roles are given to unit members.
   private canChooseFields(roles: UserMselRole[]): boolean {

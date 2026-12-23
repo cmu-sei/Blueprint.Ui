@@ -59,7 +59,6 @@ class MselStub {
   readonly loggedInUserId = input<string>(undefined);
   readonly canEditMsel = input<boolean>(undefined);
   readonly canAccessAdminSection = input<boolean>(undefined);
-  readonly canEditCheckboxes = input<boolean>(undefined);
   readonly userTheme$ = input<Observable<Theme>>(undefined);
   readonly deleteThisMsel = output<string>();
 }
@@ -341,7 +340,7 @@ describe('HomeAppComponent', () => {
   });
 
   /**
-   * Verifies: with a selected MSEL the MSEL page gets canEditMsel from EditMsels, canEditCheckboxes from CreateMsels, and canAccessAdminSection from a permission outside the MSEL family, each true only when granted.
+   * Verifies: with a selected MSEL the MSEL page gets canEditMsel from EditMsels, and canAccessAdminSection from a permission outside the MSEL family, each true only when granted.
    * Interacts with: real PermissionDataService (stubbed grants), MselStub inputs.
    * Data: msel=msel-1; one row per permission set (the MSEL-only rows are the near misses for canAccessAdminSection).
    */
@@ -349,30 +348,26 @@ describe('HomeAppComponent', () => {
     {
       permissions: [SystemPermission.EditMsels],
       canEditMsel: true,
-      canEditCheckboxes: false,
       admin: false,
     },
     {
       permissions: [SystemPermission.CreateMsels],
       canEditMsel: false,
-      canEditCheckboxes: true,
       admin: false,
     },
     {
       permissions: [SystemPermission.ViewMsels, SystemPermission.ManageMsels],
       canEditMsel: false,
-      canEditCheckboxes: false,
       admin: false,
     },
     {
       permissions: [SystemPermission.ViewMsels, SystemPermission.ViewUnits],
       canEditMsel: false,
-      canEditCheckboxes: false,
       admin: true,
     },
   ])(
-    'passes canEditMsel $canEditMsel, canEditCheckboxes $canEditCheckboxes and canAccessAdminSection $admin for $permissions',
-    async ({ permissions, canEditMsel, canEditCheckboxes, admin }) => {
+    'passes canEditMsel $canEditMsel and canAccessAdminSection $admin for $permissions',
+    async ({ permissions, canEditMsel, admin }) => {
       const { fixture, signalR } = await renderHome({
         permissions,
         mselId: 'msel-1',
@@ -380,7 +375,6 @@ describe('HomeAppComponent', () => {
 
       const msel = child(fixture, MselStub);
       expect(msel?.canEditMsel()).toBe(canEditMsel);
-      expect(msel?.canEditCheckboxes()).toBe(canEditCheckboxes);
       expect(msel?.canAccessAdminSection()).toBe(admin);
       expect(child(fixture, MselListStub)).toBeUndefined();
       expect(signalR.join).toHaveBeenCalled();

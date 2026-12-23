@@ -29,6 +29,7 @@ import { DataValueDataService } from 'src/app/data/data-value/data-value-data.se
 import { InvitationDataService } from 'src/app/data/invitation/invitation-data.service';
 import { MoveDataService } from 'src/app/data/move/move-data.service';
 import { MselDataService, MselPlus } from 'src/app/data/msel/msel-data.service';
+import { canEditCheckboxes } from 'src/app/utilities/assessable-msels';
 import { MselQuery } from 'src/app/data/msel/msel.query';
 import { MselPageDataService } from 'src/app/data/msel-page/msel-page-data.service';
 import { MselTechniqueDataService } from 'src/app/data/msel-technique/msel-technique-data.service';
@@ -44,6 +45,7 @@ import { UnitDataService } from 'src/app/data/unit/unit-data.service';
 import { UIDataService } from 'src/app/data/ui/ui-data.service';
 import { UserDataService } from 'src/app/data/user/user-data.service';
 import { UserMselRoleDataService } from 'src/app/data/user-msel-role/user-msel-role-data.service';
+import { UserMselRoleQuery } from 'src/app/data/user-msel-role/user-msel-role.query';
 import { UserTeamRoleDataService } from 'src/app/data/user-team-role/user-team-role-data.service';
 import { XApiService } from 'src/app/services/xapi/xapi.service';
 import {
@@ -156,6 +158,21 @@ export class MselComponent implements OnDestroy {
     }
     return this.mselRoles.hasRole(this.loggedInUserId(), '').editor;
   }
+
+  canEditAssessorCheckboxes(): boolean {
+    // an update of the MSEL by someone else brings only their roles with it; the role store keeps the user's
+    const roles = this.userMselRoleQuery
+      .getAll()
+      .filter((r) => r.mselId === this.mselRoles.id);
+    return canEditCheckboxes(
+      {
+        ...this.mselRoles,
+        userMselRoles: [...(this.mselRoles.userMselRoles ?? []), ...roles],
+      },
+      this.loggedInUserId(),
+      !!this.canEditMsel(),
+    );
+  }
   private activatedRoute = inject(ActivatedRoute);
   private router = inject(Router);
   private cardDataService = inject(CardDataService);
@@ -184,6 +201,7 @@ export class MselComponent implements OnDestroy {
   private uiDataService = inject(UIDataService);
   private userDataService = inject(UserDataService);
   private userMselRoleDataService = inject(UserMselRoleDataService);
+  private userMselRoleQuery = inject(UserMselRoleQuery);
   private userTeamRoleDataService = inject(UserTeamRoleDataService);
   private authQuery = inject(ComnAuthQuery);
   private dialogService = inject(CrucibleDialogService);
@@ -195,7 +213,6 @@ export class MselComponent implements OnDestroy {
   readonly loggedInUserId = input<string>(undefined);
   readonly canEditMsel = input<boolean>(undefined);
   readonly canAccessAdminSection = input<boolean>(undefined);
-  readonly canEditCheckboxes = input(false);
   readonly userTheme$ = input<Observable<Theme>>(undefined);
   readonly deleteThisMsel = output<string>();
   readonly tabGroup0 = viewChild<MatTabGroup>('tabGroup0');

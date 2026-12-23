@@ -352,6 +352,7 @@ export class AssessorViewComponent
 
   readonly loggedInUserId = input<string>(undefined);
   readonly userTheme = input<Theme>(undefined);
+  // Whether the user can change the Checkbox fields and rate teams, which the API allows to the same users.
   readonly canEditCheckboxes = input(false);
   // On the standalone assessor page there is no Data Fields tab beside this view,
   // so the empty state says where the fields are chosen instead of pointing at the tab.
@@ -2944,7 +2945,17 @@ export class AssessorViewComponent
     );
   }
 
+  // Why the rating controls are off, for a user the API won't let rate.
+  cannotRateReason(): string {
+    // only the standalone page keeps a template read-only for everyone
+    return this.standalone() && this.msel.isTemplate
+      ? "You can't rate teams on a template here."
+      : 'Rating teams needs the EditMsels permission, or the Owner or Evaluator role on this MSEL.';
+  }
+
   submitRating(contextKey: string, competencyId: string) {
+    // disabledInteractive leaves the button clickable
+    if (!this.canEditCheckboxes()) return;
     const rating = this.getRating(contextKey, competencyId);
     if (!rating.levelId) return;
     const teamId = this.getAssertionTeam(contextKey);
@@ -2986,6 +2997,7 @@ export class AssessorViewComponent
   }
 
   submitAllRatings(contextKey: string) {
+    if (!this.canEditCheckboxes()) return;
     const comps = this.getContextCompetencies(contextKey);
     for (const comp of comps) {
       if (this.canSubmitRating(contextKey, comp.id)) {

@@ -72,7 +72,7 @@ export class AssessComponent implements OnDestroy, OnInit {
 
   ngOnInit() {
     this.userDataService.setCurrentUser();
-    // The list needs both who the user is and whether they are a system admin,
+    // The list needs both who the user is and whether they have EditMsels,
     // so it waits for both rather than racing them.
     combineLatest([
       this.currentUserQuery.select().pipe(
@@ -92,10 +92,10 @@ export class AssessComponent implements OnDestroy, OnInit {
           this.errorService.handleError(err);
         },
         next: ([cu, , msels]) => {
-          const isSystemAdmin = this.permissionDataService.hasPermission(
-            SystemPermission.CreateMsels,
+          const canEditMsels = this.permissionDataService.hasPermission(
+            SystemPermission.EditMsels,
           );
-          this.assessMselList = assessableMsels(msels, cu.id, isSystemAdmin);
+          this.assessMselList = assessableMsels(msels, cu.id, canEditMsels);
           this.isLoading = false;
           this.assessMselList.forEach((msel) => {
             this.mselImageDataService
