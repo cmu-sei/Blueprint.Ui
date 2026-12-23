@@ -202,12 +202,12 @@ describe('PermissionDataService', () => {
   );
 
   /**
-   * Verifies: ViewAiCosts alone does not open the administration area: it only adds costs to the AI usage tables.
+   * Verifies: ViewAICosts alone does not open the administration area: it only adds costs to the AI usage tables.
    * Interacts with: PermissionDataService.canViewAdministration.
-   * Data: ViewAiCosts only.
+   * Data: ViewAICosts only.
    */
-  it('canViewAdministration is false with only ViewAiCosts', async () => {
-    const { service } = setup([SystemPermission.ViewAiCosts]);
+  it('canViewAdministration is false with only ViewAICosts', async () => {
+    const { service } = setup([SystemPermission.ViewAICosts]);
     await firstValueFrom(service.load());
 
     expect(service.canViewAdministration()).toBe(false);
@@ -243,7 +243,7 @@ describe('PermissionDataService', () => {
   });
 
   /**
-   * Verifies: ADMIN_SECTION_PERMISSIONS names every View permission except ViewMsels and ViewAiCosts, which open no section.
+   * Verifies: ADMIN_SECTION_PERMISSIONS names every View permission except ViewMsels and ViewAICosts, which open no section.
    * Interacts with: SystemPermission, ADMIN_SECTION_PERMISSIONS.
    * Data: the SystemPermission values that start with View.
    */
@@ -252,7 +252,7 @@ describe('PermissionDataService', () => {
       (p) =>
         p.startsWith('View') &&
         p !== SystemPermission.ViewMsels &&
-        p !== SystemPermission.ViewAiCosts,
+        p !== SystemPermission.ViewAICosts,
     );
 
     expect([...ADMIN_SECTION_PERMISSIONS].sort()).toEqual([...views].sort());

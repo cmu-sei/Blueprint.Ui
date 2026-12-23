@@ -311,11 +311,11 @@ describe('HomeAppComponent', () => {
   /**
    * Verifies: the AI permissions open no section of the Administration page, so alone they offer no Administration.
    * Interacts with: real PermissionDataService over SystemPermissionsService, MselListStub input.
-   * Data: UseAi and ViewAiCosts.
+   * Data: UseAI and ViewAICosts.
    */
   it('hides Administration with only the AI permissions', async () => {
     const { fixture } = await renderHome({
-      permissions: [SystemPermission.UseAi, SystemPermission.ViewAiCosts],
+      permissions: [SystemPermission.UseAI, SystemPermission.ViewAICosts],
     });
 
     expect(

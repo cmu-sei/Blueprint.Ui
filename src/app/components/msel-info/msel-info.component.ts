@@ -215,8 +215,8 @@ export class MselInfoComponent implements OnDestroy, OnInit {
   private permissionDataService = inject(PermissionDataService);
 
   // AI is a permission of its own, on top of editing
-  canUseAi(): boolean {
-    return this.permissionDataService.canUseAi();
+  canUseAI(): boolean {
+    return this.permissionDataService.canUseAI();
   }
   private changeDetectorRef = inject(ChangeDetectorRef);
   private activatedRoute = inject(ActivatedRoute);
@@ -794,8 +794,8 @@ export class MselInfoComponent implements OnDestroy, OnInit {
       mselId: this.msel.id,
       url: this.mselImageUrl,
       name: this.msel.name,
-      // making a picture is an AI call, so it needs UseAi as well as the right to set the image
-      canGenerate: this.canSetMselImage() && this.canUseAi(),
+      // making a picture is an AI call, so it needs UseAI as well as the right to set the image
+      canGenerate: this.canSetMselImage() && this.canUseAI(),
     };
     // the dialog makes, shows and saves a new picture itself; a kept one reaches the card through the MSEL's store
     this.dialog.open<

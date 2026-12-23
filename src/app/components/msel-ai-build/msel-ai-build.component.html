@@ -44,7 +44,7 @@ project root for license information or contact permission@sei.cmu.edu for full 
         <p>
           <strong>{{ elsewhereText }}</strong> {{ stoppedText }}
         </p>
-        @if (canEdit() && canUseAi()) {
+        @if (canEdit() && canUseAI()) {
           <p class="hint">
             Take over to build it here; the other tab stops, and what it wrote
             is kept.
@@ -100,8 +100,8 @@ project root for license information or contact permission@sei.cmu.edu for full 
           <mat-icon fontIcon="mdi-close" />
         </button>
       } @else if (canEdit() && buildingElsewhere()) {
-        <!-- taking over stops the other builder, which is an AI call's claim, so it needs UseAi -->
-        @if (canUseAi()) {
+        <!-- taking over stops the other builder, which is an AI call's claim, so it needs UseAI -->
+        @if (canUseAI()) {
           <button matButton="filled" type="button" (click)="takeOver()">
             Take over
           </button>
@@ -112,7 +112,7 @@ project root for license information or contact permission@sei.cmu.edu for full 
             Discard draft
           </button>
         }
-        @if (canUseAi()) {
+        @if (canUseAI()) {
           @if ((remaining()?.stage ?? stage()) === 'Articles' && left()) {
             <button matButton="outlined" type="button" (click)="finishNow()">
               Finish without them

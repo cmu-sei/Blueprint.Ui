@@ -47,7 +47,7 @@ async function renderBanner(
     profiles: [],
   },
   confirmed = true,
-  system: SystemPermission[] = [SystemPermission.UseAi],
+  system: SystemPermission[] = [SystemPermission.UseAI],
   canDiscard = true,
 ) {
   const build$ = new BehaviorSubject<MselAiBuild>(build);
@@ -364,9 +364,9 @@ describe('MselAiBuildComponent', () => {
   });
 
   /**
-   * Verifies: without UseAi, another person's build is named but not offered for taking over, since a claim needs UseAi.
-   * Interacts with: PermissionDataService (no UseAi).
-   * Data: Grace Hopper building msel-1.
+   * Verifies: Discard draft, which deletes the MSEL, is not offered to an editor who may not delete it.
+   * Interacts with: PermissionDataService (UseAI granted).
+   * Data: an unfinished build at Articles that the user may edit but not delete.
    */
   it('offers no Discard draft to an editor who may not delete the MSEL', async () => {
     await renderBanner(
@@ -374,7 +374,7 @@ describe('MselAiBuildComponent', () => {
       undefined,
       undefined,
       true,
-      [SystemPermission.UseAi],
+      [SystemPermission.UseAI],
       false,
     );
 
@@ -386,7 +386,12 @@ describe('MselAiBuildComponent', () => {
     ).toBeInTheDocument();
   });
 
-  it('offers no Take over without UseAi', async () => {
+  /**
+   * Verifies: without UseAI, another person's build is named but not offered for taking over, since a claim needs UseAI.
+   * Interacts with: PermissionDataService (no UseAI).
+   * Data: Grace Hopper building msel-1.
+   */
+  it('offers no Take over without UseAI', async () => {
     await renderBanner(
       'Articles',
       undefined,

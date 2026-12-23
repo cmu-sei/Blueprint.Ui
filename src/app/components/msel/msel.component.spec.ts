@@ -249,7 +249,7 @@ async function renderMsel(
       { replace: MselAiBuildComponent, with: MselAiBuildStub },
     ],
     providers: [
-      ...permissionDataProviders({ system: ['UseAi'] }),
+      ...permissionDataProviders({ system: ['UseAI'] }),
       ...mselLoadApiProviders(apis),
       { provide: XApiService, useValue: xApi },
       { provide: ActivatedRoute, useValue: route },
