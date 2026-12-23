@@ -670,11 +670,22 @@ export class FacilitatorViewComponent implements ScenarioEventView {
   }
 
   /**
-   * A move offers Start when starting it does something: moves CITE or Gallery, or has tasks to run in its group 0,
-   * which a move start starts.
+   * Move 0 offers no Start: a push leaves the MSEL, CITE and Gallery at it. The MSEL's first move does when it has
+   * another number, since the exercise begins with its start. A later move does when starting it does something: moves
+   * CITE or Gallery, or has tasks to run in its group 0, which a move start starts.
    */
   canStartMove(moveNumber: number): boolean {
-    return this.hasCite || this.hasGallery || this.hasTasks(moveNumber, 0);
+    if (+moveNumber === 0) return false;
+    return (
+      +moveNumber === this.firstMoveNumber ||
+      this.hasCite ||
+      this.hasGallery ||
+      this.hasTasks(moveNumber, 0)
+    );
+  }
+
+  private get firstMoveNumber(): number {
+    return Math.min(...this.moveList.map((m) => +m.moveNumber));
   }
 
   /**

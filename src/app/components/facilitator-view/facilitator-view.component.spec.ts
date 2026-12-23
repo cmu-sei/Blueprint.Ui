@@ -224,6 +224,7 @@ async function renderView(
     fields?: DataField[];
     tasks?: AutomationTask[];
     events?: ScenarioEvent[];
+    moves?: Move[];
     /** The MSEL becomes active only after the view renders, as the page's loadById answers after its tasks. */
     mselLater?: boolean;
     /** The answer to the view's first read of the execution; later reads answer at once. */
@@ -244,6 +245,7 @@ async function renderView(
     fields = [TITLE],
     tasks = TASKS,
     events = EVENTS,
+    moves = MOVES,
     mselLater = false,
     firstExecution,
     execution = {},
@@ -295,7 +297,7 @@ async function renderView(
           return store;
         },
       },
-      seeded(MoveStore, MOVES),
+      seeded(MoveStore, moves),
       seeded(ScenarioEventStore, events),
       seeded(DataFieldStore, fields),
       seeded(DataValueStore, [
@@ -441,7 +443,7 @@ describe('FacilitatorViewComponent', () => {
   /**
    * Verifies: before the exercise starts, a move offers Start only when starting it does something: moves CITE or
    * Gallery, or offers enabled manual tasks to run. A group waits for its move to start, and group 0 never has its own:
-   * Start Move starts it.
+   * Start Move starts it. Move 0 never offers one either: a push leaves the exercise at it.
    * Interacts with: canStartMove, canStartGroup, msel.useCite/useGallery.
    * Data: no move started; move 0 has no events; move 1 group 0 has Phishing wave's task, which runs at event time,
    * and group 1 only Quiet hour, with none; move 2 has two manual tasks.
@@ -462,20 +464,16 @@ describe('FacilitatorViewComponent', () => {
       expect(startButtons()).toEqual(['Start Move 2']);
     });
 
-    it('with Gallery, for every move, and for no group before its move starts', async () => {
+    it('with Gallery, for every move but move 0, and for no group before its move starts', async () => {
       await renderView({
         msel: { ...NOT_STARTED.msel, useGallery: true },
         execution: NOT_STARTED.execution,
       });
 
-      expect(startButtons()).toEqual([
-        'Start Move 0',
-        'Start Move 1',
-        'Start Move 2',
-      ]);
+      expect(startButtons()).toEqual(['Start Move 1', 'Start Move 2']);
     });
 
-    it('with CITE only, for every move and for the groups with tasks', async () => {
+    it('with CITE only, for every move but move 0 and for the groups with tasks', async () => {
       await renderView({
         msel: {
           ...NOT_STARTED.msel,
@@ -486,12 +484,56 @@ describe('FacilitatorViewComponent', () => {
         execution: NOT_STARTED.execution,
       });
 
-      expect(startButtons()).toEqual([
-        'Start Move 0',
-        'Start Move 1',
-        'Start Move 2',
-      ]);
+      expect(startButtons()).toEqual(['Start Move 1', 'Start Move 2']);
     });
+  });
+
+  /**
+   * Verifies: a push leaves a MSEL whose first move is move 1 at move 0, before it, so move 1 still offers its Start,
+   * even when it has nothing to move or run; a later move with nothing to start still offers none; and once move 1 is
+   * started it reads Current.
+   * Interacts with: canStartMove, firstMoveNumber, nextMove.
+   * Data: moves 1 and 2, with no move 0; no CITE or Gallery, and no tasks.
+   */
+  it('offers Start on a first move numbered 1 after a push', async () => {
+    const { fixture, executionApi } = await renderView({
+      msel: {
+        useGallery: false,
+        currentMoveNumber: n(0),
+        currentGroupNumber: n(0),
+      },
+      execution: { currentMoveNumber: n(0), currentGroupNumber: n(0) },
+      moves: MOVES.slice(1),
+      tasks: [],
+      runs: [],
+    });
+
+    expect(screen.getByText(/Now: Move 0 · Group 0/)).toBeInTheDocument();
+    expect(screen.getByText(/^Next: Move 1/)).toBeInTheDocument();
+    expect(
+      within(rowOf('Move 1')).getByRole('button', { name: 'Start Move 1' }),
+    ).toBeEnabled();
+    expect(
+      screen.queryByRole('button', { name: 'Start Move 2' }),
+    ).not.toBeInTheDocument();
+
+    // another facilitator starts it
+    executionApi.getMselExecution.mockReturnValue(
+      of({
+        ...structuredClone(EXECUTION),
+        currentMoveNumber: n(1),
+        currentGroupNumber: n(0),
+      }),
+    );
+    TestBed.inject(MselExecutionDataService).live('msel-1', {
+      currentMoveNumber: 1,
+      currentGroupNumber: 0,
+    });
+    fixture.detectChanges();
+    expect(
+      screen.queryByRole('button', { name: 'Start Move 1' }),
+    ).not.toBeInTheDocument();
+    expect(within(rowOf('Move 1')).getByText(/^Current/)).toBeInTheDocument();
   });
 
   /**
