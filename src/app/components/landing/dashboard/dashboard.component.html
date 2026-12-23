@@ -192,6 +192,48 @@ project root for license information or contact permission@sei.cmu.edu for full 
           </div>
         </a>
 
+        <!-- FACILITATE card - always shown, greyed out unless the user can open the Facilitator View of a running exercise (Owner, Facilitator, Editor, Approver or ViewMsels) -->
+        <a
+          class="mission-card facilitate-card"
+          [class.disabled-card]="facilitateMselList.length === 0"
+          [attr.aria-disabled]="facilitateMselList.length === 0"
+          [attr.role]="facilitateMselList.length === 0 ? 'link' : null"
+          [attr.tabindex]="facilitateMselList.length === 0 ? 0 : null"
+          [routerLink]="facilitateMselList.length > 0 ? '/facilitate' : null"
+        >
+          <div class="card-corner-accent"></div>
+          <div class="card-header">
+            <div class="card-icon">
+              <mat-icon fontIcon="mdi-robot-outline" />
+            </div>
+            <div class="card-title-section">
+              <h2 class="card-title">FACILITATE</h2>
+              <p class="card-subtitle">Moves & Automation</p>
+            </div>
+          </div>
+          <div class="card-body">
+            <div class="metric">
+              <span class="metric-value">{{ facilitateMselList.length }}</span>
+              <span class="metric-label">Events Active</span>
+            </div>
+            <div class="card-description">
+              @if (facilitateMselList.length > 0) {
+                Start moves and run the automation of active exercises
+              } @else if (hasFacilitatorRole) {
+                No running events available to facilitate
+              } @else {
+                You are not a facilitator on any event
+              }
+            </div>
+          </div>
+          <div class="card-footer">
+            <span class="card-action">
+              Facilitate Events
+              <mat-icon class="inline-icon" fontIcon="mdi-arrow-right" />
+            </span>
+          </div>
+        </a>
+
         @if (loadFailed) {
           <div class="mission-card empty-state">
             <div class="card-header">

@@ -5,6 +5,36 @@ project root for license information or contact permission@sei.cmu.edu for full 
 -->
 <div class="container">
   @if (msel) {
+    <!-- the top row: the search row's toggle, then where the deployed exercise is -->
+    <div class="row-start-buttons exercise-toolbar">
+      @if (!showSearch) {
+        <button
+          mat-icon-button
+          (click)="setSearch(true)"
+          style="outline: none; width: 30px"
+          title="Search Events"
+        >
+          <mat-icon class="mdi-24px" fontIcon="mdi-filter-outline" />
+        </button>
+      }
+      @if (showSearch) {
+        <button
+          mat-icon-button
+          (click)="setSearch(false)"
+          style="outline: none; width: 30px"
+          title="Clear Search"
+        >
+          <mat-icon class="mdi-24px" fontIcon="mdi-filter-off-outline" />
+        </button>
+      }
+      @if (msel.status === 'Deployed') {
+        <app-msel-progress
+          class="exercise-progress"
+          [msel]="msel"
+          [moves]="moveList"
+        />
+      }
+    </div>
     <div class="tableFixHead">
       <table>
         <thead matSort (matSortChange)="sortChanged($event)">
@@ -12,12 +42,17 @@ project root for license information or contact permission@sei.cmu.edu for full 
             <tr>
               <th colspan="999">
                 <span class="center-self">Search</span>
-                <mat-form-field class="center-self shift-left">
+                <!-- no space kept for a hint below, so the row has the same space under the field as above it -->
+                <mat-form-field
+                  class="center-self shift-left"
+                  subscriptSizing="dynamic"
+                >
                   <input
                     matInput
                     [(ngModel)]="filterString"
                     (ngModelChange)="filterChange.next($event)"
                     placeholder="Search"
+                    aria-label="Search"
                     style="font-size: 10pt"
                   />
                   @if (filterString) {
@@ -40,29 +75,7 @@ project root for license information or contact permission@sei.cmu.edu for full 
           <tr>
             <th class="background center-self">
               <div class="row-start-buttons">
-                @if (!showSearch) {
-                  <button
-                    mat-icon-button
-                    (click)="setSearch(true)"
-                    style="outline: none; width: 30px"
-                    title="Search Events"
-                  >
-                    <mat-icon class="mdi-24px" fontIcon="mdi-filter-outline" />
-                  </button>
-                }
-                @if (showSearch) {
-                  <button
-                    mat-icon-button
-                    (click)="setSearch(false)"
-                    style="outline: none; width: 30px"
-                    title="Clear Search"
-                  >
-                    <mat-icon
-                      class="mdi-24px"
-                      fontIcon="mdi-filter-off-outline"
-                    />
-                  </button>
-                }
+                <span class="row-index center-self">#</span>
               </div>
             </th>
             <!-- Move -->
@@ -80,7 +93,7 @@ project root for license information or contact permission@sei.cmu.edu for full 
             <!-- Time -->
             @if (msel.showTimeOnExerciseView) {
               <th mat-sort-header="deltaSeconds" class="background">
-                <div>
+                <div class="time-header-content">
                   @if (!showRealTime) {
                     <button
                       mat-icon-button
@@ -138,7 +151,12 @@ project root for license information or contact permission@sei.cmu.edu for full 
           ) {
             @if (isMoveStartRow(rowIndex)) {
               <tr class="move-start-row">
-                <td [attr.colspan]="999">{{ getMoveLabel(rowIndex) }}</td>
+                <td [attr.colspan]="999">
+                  {{ getMoveLabel(rowIndex) }}
+                  @if (getMoveStatus(rowIndex); as status) {
+                    <span class="move-status">{{ status }}</span>
+                  }
+                </td>
               </tr>
             }
             <tr class="move-group" [style]="getRowStyle(item)">

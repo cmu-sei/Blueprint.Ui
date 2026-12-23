@@ -26,6 +26,11 @@ import { CurrentUserQuery } from 'src/app/data/user/user.query';
 import { UserMselRoleDataService } from 'src/app/data/user-msel-role/user-msel-role-data.service';
 import { UserMselRoleQuery } from 'src/app/data/user-msel-role/user-msel-role.query';
 import { PermissionDataService } from 'src/app/data/permission/permission-data.service';
+import {
+  ApplicationArea,
+  SignalRService,
+} from 'src/app/services/signalr.service';
+import { reloadOnReconnect } from 'src/app/services/hub-reconnect.service';
 import { canAssess, canViewAssessor } from 'src/app/utilities/assessable-msels';
 import { TopbarView } from '../shared/top-bar/topbar.models';
 import { TopbarComponent } from '../shared/top-bar/topbar.component';
@@ -65,6 +70,8 @@ export class AssessorPageComponent implements OnDestroy, OnInit {
   private userMselRoleDataService = inject(UserMselRoleDataService);
   private userMselRoleQuery = inject(UserMselRoleQuery);
   private permissionDataService = inject(PermissionDataService);
+  private signalRService = inject(SignalRService);
+  private connected = false;
 
   private unsubscribe$ = new Subject();
   private msel: Msel = { name: '' };
@@ -103,22 +110,23 @@ export class AssessorPageComponent implements OnDestroy, OnInit {
         if (mselId && this.selectedMselId !== mselId) {
           // set first: setActive emits a cached MSEL at once, and only the open MSEL names the tab
           this.selectedMselId = mselId;
-          this.mselDataService.loadById(mselId);
+          this.load(mselId);
           this.mselDataService.setActive(mselId);
-          this.moveDataService.loadByMsel(mselId);
-          this.teamDataService.loadByMsel(mselId);
-          this.dataFieldDataService.loadByMsel(mselId);
-          this.dataOptionDataService.loadByMsel(mselId);
-          this.dataValueDataService.loadByMsel(mselId);
-          this.scenarioEventDataService.loadByMsel(mselId);
-          this.userMselRoleDataService.loadByMsel(mselId);
+          this.selectHub();
         } else if (!mselId) {
           // Back to the list of events to assess.
           this.selectedMselId = '';
           this.titleService.setTitle(this.listTitle);
+          // nor is the MSEL selected on the hub any longer, so others don't see this user there
+          this.signalRService.clearPresence();
           this.updateRolePermissions();
         }
       });
+
+    // a reconnect may have missed broadcasts, so everything is read again
+    reloadOnReconnect(() => {
+      if (this.selectedMselId) this.load(this.selectedMselId);
+    });
 
     (this.mselQuery.selectActive() as Observable<Msel>)
       .pipe(takeUntil(this.unsubscribe$))
@@ -139,7 +147,34 @@ export class AssessorPageComponent implements OnDestroy, OnInit {
       });
   }
 
+  /** Everything the view shows, read with the queries the MSEL's broadcasts keep current. */
+  private load(mselId: string) {
+    this.mselDataService.loadById(mselId);
+    this.moveDataService.loadByMsel(mselId);
+    this.teamDataService.loadByMsel(mselId);
+    this.dataFieldDataService.loadByMsel(mselId);
+    this.dataOptionDataService.loadByMsel(mselId);
+    this.dataValueDataService.loadByMsel(mselId);
+    this.scenarioEventDataService.loadByMsel(mselId);
+    this.userMselRoleDataService.loadByMsel(mselId);
+  }
+
+  // the MSEL's broadcasts reach this page, as they do the MSEL editor, once it is selected on the hub
+  private selectHub() {
+    if (this.connected && this.selectedMselId) {
+      this.signalRService.selectMsel(this.selectedMselId);
+    }
+  }
+
   ngOnInit() {
+    this.signalRService
+      .startConnection(ApplicationArea.home)
+      .then(() => {
+        this.connected = true;
+        void this.signalRService.join();
+        this.selectHub();
+      })
+      .catch((err) => console.log(err));
     this.userDataService.setCurrentUser();
     this.currentUserQuery
       .select()
@@ -238,5 +273,8 @@ export class AssessorPageComponent implements OnDestroy, OnInit {
   ngOnDestroy() {
     this.unsubscribe$.next(null);
     this.unsubscribe$.complete();
+    // leaving the page leaves the MSEL on the hub, and a connection still starting selects nothing
+    this.selectedMselId = '';
+    this.signalRService.clearPresence();
   }
 }

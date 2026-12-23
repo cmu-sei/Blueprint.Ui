@@ -15,7 +15,8 @@ import { MatInputModule } from '@angular/material/input';
 import { MatSortModule } from '@angular/material/sort';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { screen, within } from '@testing-library/angular';
-import { of } from 'rxjs';
+import { of, Subject } from 'rxjs';
+import { SignalRService } from 'src/app/services/signalr.service';
 import { AngularEditorModule } from '@kolkov/angular-editor';
 import {
   Card,
@@ -29,6 +30,7 @@ import {
   Msel,
   MselCompetency,
   MselCompetencyService,
+  MselItemStatus,
   ScenarioEvent,
   Team,
   User,
@@ -116,6 +118,22 @@ const VALUES: DataValue[] = [
   },
 ];
 
+/** The hub, as the view uses it: only its own page joins the Exercise View group and hears its signal. */
+function signalRStub() {
+  return {
+    exerciseViewChanged$: new Subject<string>(),
+    startConnection: vi.fn(() => Promise.resolve()),
+    joinExerciseView: vi.fn(),
+    leaveExerciseView: vi.fn(),
+  } satisfies Pick<
+    SignalRService,
+    | 'exerciseViewChanged$'
+    | 'startConnection'
+    | 'joinExerciseView'
+    | 'leaveExerciseView'
+  >;
+}
+
 async function renderMselView() {
   const apis = mselLoadApiStubs({
     msel: MSEL,
@@ -131,6 +149,7 @@ async function renderMselView() {
   } satisfies ApiStub<CompetencyFrameworkService>;
   // Embedded in the MSEL page, the view reads the MSEL from ?msel.
   const { route } = activatedRouteStub({ msel: 'msel-1' });
+  const signalR = signalRStub();
   const rendered = await renderComponent(MselViewComponent, {
     imports: [
       AngularEditorModule,
@@ -147,6 +166,7 @@ async function renderMselView() {
       ...mselLoadApiProviders(apis),
       { provide: MselCompetencyService, useValue: competencyApi },
       { provide: CompetencyFrameworkService, useValue: frameworkApi },
+      { provide: SignalRService, useValue: signalR },
       { provide: ActivatedRoute, useValue: route },
       // The MSEL page has already loaded and activated the MSEL.
       {
@@ -164,7 +184,7 @@ async function renderMselView() {
     ],
     inputs: { tabHeight: 48 },
   });
-  return { ...rendered, apis, competencyApi };
+  return { ...rendered, apis, competencyApi, signalR };
 }
 
 describe('MselViewComponent', () => {
@@ -173,12 +193,16 @@ describe('MselViewComponent', () => {
   });
 
   /**
-   * Verifies: the component mounts with the default test providers and loads the MSEL's fields, values, events and competencies.
+   * Verifies: the component mounts with the default test providers and loads the MSEL's fields, values, events and
+   * competencies. Embedded in the MSEL page, which follows the MSEL live, it doesn't join its own page's group.
    * Interacts with: the MSEL endpoints (stubs), MselCompetencyService.getMselCompetencies (stub), real data services and stores.
    * Data: ?msel=msel-1.
    */
   it('renders with the default test providers', async () => {
-    const { fixture, apis, competencyApi } = await renderMselView();
+    const { fixture, apis, competencyApi, signalR } = await renderMselView();
+
+    expect(signalR.startConnection).not.toHaveBeenCalled();
+    expect(signalR.joinExerciseView).not.toHaveBeenCalled();
 
     expect(fixture.componentInstance).toBeInstanceOf(MselViewComponent);
     expect(apis.dataField.getDataFieldsByMsel).toHaveBeenCalledWith('msel-1');
@@ -274,17 +298,20 @@ describe('MselViewComponent', () => {
     async function renderStandalone(
       msel: Msel = STANDALONE_MSEL,
       scenarioEvents: ScenarioEvent[] = EVENTS,
+      moves: Move[] = MOVES,
+      dataValues: DataValue[] = STANDALONE_VALUES,
     ) {
       const apis = mselLoadApiStubs({
         msel,
         dataFields: STANDALONE_FIELDS,
-        dataValues: STANDALONE_VALUES,
+        dataValues,
         scenarioEvents,
         cards: CARDS,
-        moves: MOVES,
+        moves,
       });
       // msel/:mselid/view has the MSEL in the path and no ?msel
       const { route } = activatedRouteStub({}, { mselid: 'msel-1' });
+      const signalR = signalRStub();
       const { fixture } = await renderComponent(MselViewComponent, {
         imports: [
           AngularEditorModule,
@@ -317,13 +344,14 @@ describe('MselViewComponent', () => {
               ),
             } satisfies ApiStub<CompetencyFrameworkService>,
           },
+          { provide: SignalRService, useValue: signalR },
           { provide: ActivatedRoute, useValue: route },
           provideHttpClient(),
           provideHttpClientTesting(),
         ],
         inputs: { tabHeight: 48 },
       });
-      return { ...apis, fixture };
+      return { ...apis, fixture, signalR };
     }
 
     /**
@@ -340,6 +368,38 @@ describe('MselViewComponent', () => {
       expect(
         screen.getByRole('columnheader', { name: /Move/ }),
       ).toBeInTheDocument();
+    });
+
+    /**
+     * Verifies: on its own route the view follows the MSEL live: it joins the MSEL's Exercise View group, reads what it
+     * shows again once a burst of change signals for its MSEL ends, ignores another MSEL's, and leaves the group when
+     * it closes. A participant may not join the MSEL's own group, so the signal carries nothing but the MSEL's id.
+     * Interacts with: SignalRService (stub) startConnection, joinExerciseView, exerciseViewChanged$, leaveExerciseView.
+     * Data: msel-1 from the path; three signals for msel-1 in a row, one for msel-2.
+     */
+    it('follows the MSEL live on its own route', async () => {
+      const { fixture, signalR, ...apis } = await renderStandalone();
+      await fixture.whenStable();
+      expect(signalR.joinExerciseView).toHaveBeenCalledWith('msel-1');
+      expect(apis.scenarioEvent.getScenarioEventsByMsel).toHaveBeenCalledTimes(
+        1,
+      );
+
+      signalR.exerciseViewChanged$.next('msel-2');
+      signalR.exerciseViewChanged$.next('msel-1');
+      signalR.exerciseViewChanged$.next('msel-1');
+      signalR.exerciseViewChanged$.next('msel-1');
+      await new Promise((resolve) => setTimeout(resolve, 350));
+
+      expect(apis.msel.getMsel).toHaveBeenCalledTimes(2);
+      expect(apis.scenarioEvent.getScenarioEventsByMsel).toHaveBeenCalledTimes(
+        2,
+      );
+      expect(apis.dataValue.getDataValuesByMsel).toHaveBeenCalledTimes(2);
+      expect(apis.move.getMovesByMsel).toHaveBeenCalledTimes(2);
+
+      fixture.destroy();
+      expect(signalR.leaveExerciseView).toHaveBeenCalledWith('msel-1');
     });
 
     /**
@@ -397,6 +457,72 @@ describe('MselViewComponent', () => {
         table.getByRole('columnheader', { name: 'Integration Target' }),
       ).toBeInTheDocument();
       expect(table.getByRole('cell', { name: 'Gallery' })).toBeInTheDocument();
+    });
+
+    /**
+     * Verifies: a deployed MSEL's top row says where the exercise is and what is next, and its move rows say which moves
+     * are completed and which is current, since when; an undeployed MSEL's show neither, though the filter button stays.
+     * Interacts with: app-msel-progress, getMoveStatus, the move rows.
+     * Data: moves 1, 2 and 3 at +0, +15 and +30 minutes, one event each; the exercise at move 2, started at 10:15.
+     */
+    it.each([
+      { label: 'deployed', status: MselItemStatus.Deployed },
+      { label: 'not deployed', status: MselItemStatus.Approved },
+    ])('says where the exercise is when $label', async ({ status }) => {
+      const startedAt = new Date('2026-01-01T10:15:00Z');
+      await renderStandalone(
+        {
+          ...STANDALONE_MSEL,
+          status,
+          startTime: new Date('2026-01-01T10:00:00Z'),
+          currentMoveNumber: 2,
+          currentGroupNumber: 0,
+          currentGroupStartedAt: startedAt,
+        },
+        [0, 900, 1800].map((deltaSeconds, i) => ({
+          ...EVENTS[0],
+          id: `se-${i + 1}`,
+          deltaSeconds,
+        })),
+        [0, 900, 1800].map((deltaSeconds, i) => ({
+          id: `move-${i + 1}`,
+          mselId: 'msel-1',
+          moveNumber: i + 1,
+          deltaSeconds,
+        })),
+        // the view lists only the events with values
+        [1, 2, 3].map((i) => ({
+          id: `dv-title-${i}`,
+          scenarioEventId: `se-${i}`,
+          dataFieldId: 'df-title',
+          value: `Inject ${i}`,
+        })),
+      );
+      const moveRow = (move: number) =>
+        screen.getByText(new RegExp(`^\\s*Start Move ${move}`)).closest('td');
+      const time = startedAt.toLocaleTimeString([], {
+        hour: '2-digit',
+        minute: '2-digit',
+      });
+
+      expect(
+        screen.getByRole('button', { name: 'Search Events' }),
+      ).toBeInTheDocument();
+      if (status === MselItemStatus.Deployed) {
+        expect(
+          screen.getByText(`Now: Move 2 · Group 0 · started ${time}`),
+        ).toBeInTheDocument();
+        expect(
+          screen.getByText(/^Next: Move 3 at \+00:30:00/),
+        ).toBeInTheDocument();
+        expect(moveRow(1)).toHaveTextContent('Completed');
+        expect(moveRow(2)).toHaveTextContent(`Current · started ${time}`);
+        expect(moveRow(3)).not.toHaveTextContent(/Completed|Current/);
+      } else {
+        expect(screen.queryByText(/^Now:/)).not.toBeInTheDocument();
+        expect(moveRow(1)).not.toHaveTextContent('Completed');
+        expect(moveRow(2)).not.toHaveTextContent('Current');
+      }
     });
 
     /**
