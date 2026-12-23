@@ -25,6 +25,7 @@ import {
   MselUnit,
   PlayerApplicationService,
 } from 'src/app/generated/blueprint.api';
+import { UserMselRoleStore } from 'src/app/data/user-msel-role/user-msel-role.store';
 import { MselPageQuery } from 'src/app/data/msel-page/msel-page.query';
 import { MselUnitStore } from 'src/app/data/msel-unit/msel-unit.store';
 import { XApiService } from 'src/app/services/xapi/xapi.service';
@@ -689,6 +690,38 @@ describe('MselComponent', () => {
             : [],
         },
       });
+
+      await openTab('Assessor View');
+
+      expect(child(fixture, AssessorViewStub)?.canEditCheckboxes()).toBe(
+        canEditCheckboxes,
+      );
+    },
+  );
+
+  /**
+   * Verifies: an Evaluator keeps the checkboxes when the MSEL arrives with only another user's roles, as an update by them broadcasts it.
+   * Interacts with: real MselStore and UserMselRoleStore, AssessorViewStub input.
+   * Data: the role store holds the user's Evaluator role on msel-1, then only one on msel-2 (near miss).
+   */
+  it.each([
+    { mselId: 'msel-1', canEditCheckboxes: true },
+    { mselId: 'msel-2', canEditCheckboxes: false },
+  ])(
+    'goes by the role store for a role on $mselId: $canEditCheckboxes',
+    async ({ mselId, canEditCheckboxes }) => {
+      const { fixture } = await renderMsel({
+        msel: {
+          ...MSEL,
+          createdBy: 'someone-else',
+          userMselRoles: [
+            { userId: 'someone-else', mselId: 'msel-1', role: MselRole.Owner },
+          ],
+        },
+      });
+      TestBed.inject(UserMselRoleStore).set([
+        { id: 'umr-1', userId: 'user-me', mselId, role: MselRole.Evaluator },
+      ]);
 
       await openTab('Assessor View');
 

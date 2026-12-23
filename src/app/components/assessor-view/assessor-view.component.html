@@ -1056,7 +1056,7 @@ project root for license information or contact permission@sei.cmu.edu for full 
         }
         @if (!canEditCheckboxes()) {
           <div class="no-competencies">
-            Only an Owner or Evaluator of this MSEL can rate teams.
+            {{ cannotRateReason() }}
           </div>
         }
         <div class="competency-ratings">
@@ -1080,8 +1080,18 @@ project root for license information or contact permission@sei.cmu.edu for full 
                       !canEditCheckboxes() ||
                       !canSubmitRating(contextKey, comp.id)
                     "
+                    [disabledInteractive]="!canEditCheckboxes()"
                     (click)="submitRating(contextKey, comp.id)"
-                    title="Submit assertion"
+                    [matTooltip]="
+                      canEditCheckboxes()
+                        ? 'Submit assertion'
+                        : cannotRateReason()
+                    "
+                    [attr.aria-label]="
+                      canEditCheckboxes()
+                        ? 'Submit assertion'
+                        : 'Submit assertion (not available)'
+                    "
                   >
                     <mat-icon class="mdi-18px" fontIcon="mdi-send" />
                   </button>
@@ -1133,11 +1143,18 @@ project root for license information or contact permission@sei.cmu.edu for full 
             </div>
           }
         </div>
-        @if (canEditCheckboxes() && hasAnyRatings(contextKey)) {
+        @if (hasAnyRatings(contextKey)) {
           <div class="assessment-actions">
             <button
               mat-stroked-button
-              [disabled]="!hasAnySubmittableRatings(contextKey)"
+              [disabled]="
+                !canEditCheckboxes() || !hasAnySubmittableRatings(contextKey)
+              "
+              [disabledInteractive]="!canEditCheckboxes()"
+              [matTooltip]="canEditCheckboxes() ? '' : cannotRateReason()"
+              [attr.aria-label]="
+                canEditCheckboxes() ? null : 'Submit All (not available)'
+              "
               (click)="submitAllRatings(contextKey)"
               class="submit-all-button"
             >

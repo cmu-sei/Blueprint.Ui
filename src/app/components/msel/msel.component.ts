@@ -45,6 +45,7 @@ import { UnitDataService } from 'src/app/data/unit/unit-data.service';
 import { UIDataService } from 'src/app/data/ui/ui-data.service';
 import { UserDataService } from 'src/app/data/user/user-data.service';
 import { UserMselRoleDataService } from 'src/app/data/user-msel-role/user-msel-role-data.service';
+import { UserMselRoleQuery } from 'src/app/data/user-msel-role/user-msel-role.query';
 import { UserTeamRoleDataService } from 'src/app/data/user-team-role/user-team-role-data.service';
 import { XApiService } from 'src/app/services/xapi/xapi.service';
 import {
@@ -159,8 +160,15 @@ export class MselComponent implements OnDestroy {
   }
 
   canEditAssessorCheckboxes(): boolean {
+    // an update of the MSEL by someone else brings only their roles with it; the role store keeps the user's
+    const roles = this.userMselRoleQuery
+      .getAll()
+      .filter((r) => r.mselId === this.mselRoles.id);
     return canEditCheckboxes(
-      this.mselRoles,
+      {
+        ...this.mselRoles,
+        userMselRoles: [...(this.mselRoles.userMselRoles ?? []), ...roles],
+      },
       this.loggedInUserId(),
       !!this.canEditMsel(),
     );
@@ -193,6 +201,7 @@ export class MselComponent implements OnDestroy {
   private uiDataService = inject(UIDataService);
   private userDataService = inject(UserDataService);
   private userMselRoleDataService = inject(UserMselRoleDataService);
+  private userMselRoleQuery = inject(UserMselRoleQuery);
   private userTeamRoleDataService = inject(UserTeamRoleDataService);
   private authQuery = inject(ComnAuthQuery);
   private dialogService = inject(CrucibleDialogService);

@@ -2945,7 +2945,16 @@ export class AssessorViewComponent
     );
   }
 
+  // Why the rating controls are off, for a user the API won't let rate.
+  cannotRateReason(): string {
+    return this.msel.isTemplate
+      ? "You can't rate teams on a template here."
+      : 'Rating teams needs the EditMsels permission, or the Owner or Evaluator role on this MSEL.';
+  }
+
   submitRating(contextKey: string, competencyId: string) {
+    // disabledInteractive leaves the button clickable
+    if (!this.canEditCheckboxes()) return;
     const rating = this.getRating(contextKey, competencyId);
     if (!rating.levelId) return;
     const teamId = this.getAssertionTeam(contextKey);
@@ -2987,6 +2996,7 @@ export class AssessorViewComponent
   }
 
   submitAllRatings(contextKey: string) {
+    if (!this.canEditCheckboxes()) return;
     const comps = this.getContextCompetencies(contextKey);
     for (const comp of comps) {
       if (this.canSubmitRating(contextKey, comp.id)) {

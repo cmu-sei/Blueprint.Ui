@@ -72,7 +72,7 @@ export class AssessComponent implements OnDestroy, OnInit {
 
   ngOnInit() {
     this.userDataService.setCurrentUser();
-    // The list needs both who the user is and whether they are a system admin,
+    // The list needs both who the user is and whether they have EditMsels,
     // so it waits for both rather than racing them.
     combineLatest([
       this.currentUserQuery.select().pipe(
