@@ -155,7 +155,7 @@ export class DashboardComponent implements OnDestroy, OnInit {
   get canBuild(): boolean {
     return this.buildMselList.length > 0 || this.canCreateMsels;
   }
-  isSystemAdmin = false;
+  canEditMsels = false;
   capabilityCards = CAPABILITY_CARDS;
   private unsubscribe$ = new Subject();
 
@@ -213,8 +213,8 @@ export class DashboardComponent implements OnDestroy, OnInit {
       .subscribe((msels) => {
         this.joinMselList = msels;
       });
-    // load the build MSELs. The ASSESS card depends on whether the user is a
-    // system admin as well, so it waits for the permissions too. Permissions that
+    // load the build MSELs. The ASSESS card depends on whether the user has
+    // EditMsels as well, so it waits for the permissions too. Permissions that
     // fail to load count as none, so they cannot hold up the dashboard, whose
     // watchdog would otherwise reload the page.
     // MSELs that fail to load end the spinner with a message instead of the cards.
@@ -234,7 +234,9 @@ export class DashboardComponent implements OnDestroy, OnInit {
         this.canCreateMsels = this.permissionDataService.hasPermission(
           SystemPermission.CreateMsels,
         );
-        this.isSystemAdmin = this.canCreateMsels;
+        this.canEditMsels = this.permissionDataService.hasPermission(
+          SystemPermission.EditMsels,
+        );
         this.checkForAssessorRole(msels);
         this.isStarted = true;
       });
@@ -245,12 +247,12 @@ export class DashboardComponent implements OnDestroy, OnInit {
   checkForAssessorRole(msels: Msel[]) {
     const currentUserId = this.currentUserQuery.getValue()?.id;
     this.hasAssessorRole = msels.some((msel) =>
-      canAssess(msel, currentUserId, this.isSystemAdmin),
+      canAssess(msel, currentUserId, this.canEditMsels),
     );
     this.assessMselList = assessableMsels(
       msels,
       currentUserId,
-      this.isSystemAdmin,
+      this.canEditMsels,
     );
   }
 

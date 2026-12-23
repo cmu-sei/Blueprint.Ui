@@ -11,18 +11,24 @@ import {
 // read-only, but the Assess list is for the events a user can actually assess.
 export const ASSESS_ROLES: MselRole[] = [MselRole.Owner, MselRole.Evaluator];
 
-// Whether the user can assess this MSEL: a system admin always can, anyone
-// else needs one of the ASSESS_ROLES on it. A user can hold several roles on
+// Whether the user can assess this MSEL, by the API's rule for saving a rating:
+// EditMsels, or one of the ASSESS_ROLES on it. A user can hold several roles on
 // one MSEL, so every role is checked, not only the first.
 export function canAssess(
   msel: Msel,
   userId: string,
-  isSystemAdmin: boolean,
+  hasEditMsels: boolean,
 ): boolean {
-  if (!msel || msel.isTemplate) {
-    return false;
-  }
-  return isSystemAdmin || holdsRole(msel, userId, ASSESS_ROLES);
+  return !msel?.isTemplate && canEditCheckboxes(msel, userId, hasEditMsels);
+}
+
+// The API's rule for changing a MSEL's Checkbox data fields: the same, but on a template too.
+export function canEditCheckboxes(
+  msel: Msel,
+  userId: string,
+  hasEditMsels: boolean,
+): boolean {
+  return !!msel && (hasEditMsels || holdsRole(msel, userId, ASSESS_ROLES));
 }
 
 // The MSEL roles that can open the assessor view, read-only unless they can also assess.
@@ -33,15 +39,15 @@ export const VIEW_ASSESSOR_ROLES: MselRole[] = [
   MselRole.Evaluator,
 ];
 
-// Whether the user can open this MSEL's assessor view: a system admin always can, anyone else
-// needs one of the VIEW_ASSESSOR_ROLES on it.
+// Whether the user can open this MSEL's assessor view, by the API's rule for reading its xAPI statements:
+// ViewMsels, or one of the VIEW_ASSESSOR_ROLES on it.
 export function canViewAssessor(
   msel: Msel,
   userId: string,
-  isSystemAdmin: boolean,
+  hasViewMsels: boolean,
 ): boolean {
   return (
-    !!msel && (isSystemAdmin || holdsRole(msel, userId, VIEW_ASSESSOR_ROLES))
+    !!msel && (hasViewMsels || holdsRole(msel, userId, VIEW_ASSESSOR_ROLES))
   );
 }
 
@@ -64,11 +70,11 @@ function holdsRole(msel: Msel, userId: string, roles: MselRole[]): boolean {
 export function assessableMsels(
   msels: Msel[],
   userId: string,
-  isSystemAdmin: boolean,
+  hasEditMsels: boolean,
 ): Msel[] {
   return (msels ?? []).filter(
     (m) =>
       m.status === MselItemStatus.Deployed &&
-      canAssess(m, userId, isSystemAdmin),
+      canAssess(m, userId, hasEditMsels),
   );
 }

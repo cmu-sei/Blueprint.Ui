@@ -174,23 +174,41 @@ describe('AssessComponent', () => {
   });
 
   /**
-   * Verifies: with CreateMsels every deployed, non-template MSEL is offered whatever the user's roles.
-   * Interacts with: real PermissionDataService (grants: CreateMsels).
+   * Verifies: with EditMsels every deployed, non-template MSEL is offered whatever the user's roles.
+   * Interacts with: real PermissionDataService (grants: EditMsels).
    * Data: the default list plus a deployed template (excluded).
    */
-  it('lists every running event for a system admin', async () => {
+  it('lists every running event with EditMsels', async () => {
     const template = msel('msel-5', 'Template Echo', [MselRole.Owner], {
       isTemplate: true,
     });
     await renderAssess({
       msels: [ALPHA, BRAVO, CHARLIE, DELTA, template],
-      permissions: [SystemPermission.CreateMsels],
+      permissions: [SystemPermission.EditMsels],
     });
 
     expect(assessLinks().map(([href]) => href)).toEqual([
       '/assess?msel=msel-1',
       '/assess?msel=msel-2',
       '/assess?msel=msel-3',
+    ]);
+  });
+
+  /**
+   * Verifies: CreateMsels adds no event the user has no assessing role on, since the API would refuse the rating.
+   * Interacts with: real PermissionDataService (stubbed grants).
+   * Data: the default list; every permission but EditMsels (near miss), CreateMsels included.
+   */
+  it('lists only the events the user has a role to assess without EditMsels', async () => {
+    await renderAssess({
+      permissions: Object.values(SystemPermission).filter(
+        (p) => p !== SystemPermission.EditMsels,
+      ),
+    });
+
+    expect(assessLinks().map(([href]) => href)).toEqual([
+      '/assess?msel=msel-1',
+      '/assess?msel=msel-2',
     ]);
   });
 

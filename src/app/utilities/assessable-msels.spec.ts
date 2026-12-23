@@ -10,6 +10,7 @@ import {
 import {
   assessableMsels,
   canAssess,
+  canEditCheckboxes,
   canViewAssessor,
 } from './assessable-msels';
 
@@ -64,10 +65,10 @@ describe('canAssess', () => {
   });
 
   /**
-   * Verifies: a system admin can assess any MSEL but a template.
-   * Data: no role rows; isSystemAdmin true; a template with an Owner row.
+   * Verifies: with EditMsels the user can assess any MSEL but a template.
+   * Data: no role rows; hasEditMsels true; a template with an Owner row.
    */
-  it('lets a system admin assess anything but a template', () => {
+  it('lets EditMsels assess anything but a template', () => {
     expect(canAssess(msel('m', []), ME, true)).toBe(true);
     expect(
       canAssess(msel('t', [MselRole.Owner], { isTemplate: true }), ME, true),
@@ -120,6 +121,33 @@ describe('canViewAssessor', () => {
     const template = msel('t', [MselRole.Owner], { isTemplate: true });
     expect(canViewAssessor(template, ME, false)).toBe(true);
     expect(canAssess(template, ME, false)).toBe(false);
+  });
+
+  /**
+   * Verifies: with ViewMsels any MSEL's assessor view can be opened.
+   * Data: no role rows; hasViewMsels true, then false (near miss).
+   */
+  it('lets ViewMsels view without a role', () => {
+    expect(canViewAssessor(msel('m', []), ME, true)).toBe(true);
+    expect(canViewAssessor(msel('m', []), ME, false)).toBe(false);
+  });
+});
+
+describe('canEditCheckboxes', () => {
+  /**
+   * Verifies: EditMsels, an Owner or an Evaluator can change Checkbox fields, on a template too; a Viewer cannot.
+   * Data: templates, each with one role row or none.
+   */
+  it('counts EditMsels and the assessing roles, on a template too', () => {
+    const template = (...roles: MselRole[]) =>
+      msel('t', roles, { isTemplate: true });
+    expect(canEditCheckboxes(template(), ME, true)).toBe(true);
+    expect(canEditCheckboxes(template(MselRole.Owner), ME, false)).toBe(true);
+    expect(canEditCheckboxes(template(MselRole.Evaluator), ME, false)).toBe(
+      true,
+    );
+    expect(canEditCheckboxes(template(MselRole.Viewer), ME, false)).toBe(false);
+    expect(canEditCheckboxes(undefined, ME, true)).toBe(false);
   });
 });
 

@@ -51,8 +51,8 @@ class AssessorViewStub {
 }
 
 const ME = 'user-me';
-const ALL_BUT_CREATE_MSELS = Object.values(SystemPermission).filter(
-  (p) => p !== SystemPermission.CreateMsels,
+const ALL_BUT_VIEW_MSELS = Object.values(SystemPermission).filter(
+  (p) => p !== SystemPermission.ViewMsels,
 );
 
 function roles(...list: MselRole[]): UserMselRole[] {
@@ -128,13 +128,13 @@ function assessorView(
 
 describe('AssessorPageComponent', () => {
   /**
-   * Verifies: the page loads the MSEL and its user roles, and with CreateMsels shows the assessor view with checkbox editing.
+   * Verifies: the page loads the MSEL and its user roles, and with ViewMsels and EditMsels shows the assessor view with checkbox editing.
    * Interacts with: the MSEL endpoints (stubs), real PermissionDataService over SystemPermissionsService (stub), AssessorViewStub input.
-   * Data: msel=msel-1; CreateMsels; no MSEL role.
+   * Data: msel=msel-1; ViewMsels and EditMsels; no MSEL role.
    */
-  it('lets a content developer edit the assessor checkboxes', async () => {
+  it('lets ViewMsels and EditMsels edit the assessor checkboxes', async () => {
     const { fixture, apis } = await renderAssessorPage({
-      permissions: [SystemPermission.CreateMsels],
+      permissions: [SystemPermission.ViewMsels, SystemPermission.EditMsels],
     });
 
     expect(apis.msel.getMsel).toHaveBeenCalledWith('msel-1');
@@ -143,6 +143,22 @@ describe('AssessorPageComponent', () => {
     );
     expect(assessorView(fixture)?.canEditCheckboxes()).toBe(true);
     expect(assessorView(fixture)?.loggedInUserId()).toBe(ME);
+  });
+
+  /**
+   * Verifies: with ViewMsels but not EditMsels the assessor view opens read-only.
+   * Interacts with: AssessorPageComponent.updateRolePermissions, AssessorViewStub input.
+   * Data: every permission but EditMsels (near miss, CreateMsels included); no MSEL role.
+   */
+  it('opens read-only with ViewMsels but not EditMsels', async () => {
+    const { fixture } = await renderAssessorPage({
+      permissions: Object.values(SystemPermission).filter(
+        (p) => p !== SystemPermission.EditMsels,
+      ),
+    });
+
+    expect(screen.queryByText('Access Denied')).not.toBeInTheDocument();
+    expect(assessorView(fixture)?.canEditCheckboxes()).toBe(false);
   });
 
   /**
@@ -169,7 +185,7 @@ describe('AssessorPageComponent', () => {
 
   /**
    * Verifies: the page shows the view standalone, and offers choosing its data fields only to those the API lets change them:
-   * EditMsels, the MSEL's creator, or an Owner or Editor. CreateMsels alone, an Approver and an Evaluator are near misses.
+   * EditMsels, the MSEL's creator, or an Owner or Editor. ViewMsels alone, an Approver and an Evaluator are near misses.
    * Interacts with: AssessorPageComponent.updateRolePermissions, AssessorViewStub inputs.
    * Data: one row per case; the MSEL is created by someone else unless the row says so.
    */
@@ -217,9 +233,9 @@ describe('AssessorPageComponent', () => {
       canChooseFields: true,
     },
     {
-      label: 'a CreateMsels holder with no role',
+      label: 'a ViewMsels holder with no role',
       myRoles: [],
-      permissions: [SystemPermission.CreateMsels],
+      permissions: [SystemPermission.ViewMsels],
       createdBy: 'someone-else',
       canChooseFields: false,
     },
@@ -238,15 +254,15 @@ describe('AssessorPageComponent', () => {
   );
 
   /**
-   * Verifies: a Viewer or Move Editor without CreateMsels is denied the assessor page.
+   * Verifies: a Viewer or Move Editor without ViewMsels is denied the assessor page.
    * Interacts with: AssessorPageComponent.updateRolePermissions, AssessorPageComponent template.
-   * Data: every permission but CreateMsels (near miss); MSEL role Viewer, or MoveEditor.
+   * Data: every permission but ViewMsels (near miss, CreateMsels included); MSEL role Viewer, or MoveEditor.
    */
   it.each([MselRole.Viewer, MselRole.MoveEditor])(
-    'denies the assessor page to a %s without CreateMsels',
+    'denies the assessor page to a %s without ViewMsels',
     async (role) => {
       const { fixture } = await renderAssessorPage({
-        permissions: ALL_BUT_CREATE_MSELS,
+        permissions: ALL_BUT_VIEW_MSELS,
         myRoles: roles(role),
       });
 
@@ -307,11 +323,11 @@ describe('AssessorPageComponent', () => {
   /**
    * Verifies: without an msel query parameter the page offers the Assess list instead of a blank page, and loads no MSEL.
    * Interacts with: AssessStub (in place of AssessComponent), the MSEL endpoints (stubs, not called).
-   * Data: no query parameters; CreateMsels.
+   * Data: no query parameters; ViewMsels.
    */
   it('offers the Assess list when no event is chosen', async () => {
     const { fixture, apis } = await renderAssessorPage({
-      permissions: [SystemPermission.CreateMsels],
+      permissions: [SystemPermission.ViewMsels],
       queryParams: {},
     });
 
@@ -324,11 +340,11 @@ describe('AssessorPageComponent', () => {
    * Verifies: the list's browser tab is titled Assess Events, like the dashboard card, so it can be told from the other
    * pages' tabs; an open MSEL's tab names the MSEL, and going back to the list titles the tab Assess Events again.
    * Interacts with: Title (document.title), ActivatedRoute query parameters (stub), the MSEL endpoints (stubs).
-   * Data: msel=msel-1 (Exercise Alpha), then no msel parameter; CreateMsels.
+   * Data: msel=msel-1 (Exercise Alpha), then no msel parameter; ViewMsels.
    */
   it('titles the tab for the list and for the open event', async () => {
     const { fixture, setQueryParams } = await renderAssessorPage({
-      permissions: [SystemPermission.CreateMsels],
+      permissions: [SystemPermission.ViewMsels],
     });
     await fixture.whenStable();
     // the test settings have no AppTitle, so the page's fallback prefixes the name
@@ -357,7 +373,7 @@ describe('AssessorPageComponent', () => {
    */
   it('titles the tab for an MSEL the store already has', async () => {
     const { fixture, setQueryParams } = await renderAssessorPage({
-      permissions: [SystemPermission.CreateMsels],
+      permissions: [SystemPermission.ViewMsels],
       queryParams: {},
     });
     TestBed.inject(MselStore).add({ id: 'msel-1', name: 'Exercise Alpha' });

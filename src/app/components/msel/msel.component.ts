@@ -29,6 +29,7 @@ import { DataValueDataService } from 'src/app/data/data-value/data-value-data.se
 import { InvitationDataService } from 'src/app/data/invitation/invitation-data.service';
 import { MoveDataService } from 'src/app/data/move/move-data.service';
 import { MselDataService, MselPlus } from 'src/app/data/msel/msel-data.service';
+import { canEditCheckboxes } from 'src/app/utilities/assessable-msels';
 import { MselQuery } from 'src/app/data/msel/msel.query';
 import { MselPageDataService } from 'src/app/data/msel-page/msel-page-data.service';
 import { MselTechniqueDataService } from 'src/app/data/msel-technique/msel-technique-data.service';
@@ -156,6 +157,14 @@ export class MselComponent implements OnDestroy {
     }
     return this.mselRoles.hasRole(this.loggedInUserId(), '').editor;
   }
+
+  canEditAssessorCheckboxes(): boolean {
+    return canEditCheckboxes(
+      this.mselRoles,
+      this.loggedInUserId(),
+      !!this.canEditMsel(),
+    );
+  }
   private activatedRoute = inject(ActivatedRoute);
   private router = inject(Router);
   private cardDataService = inject(CardDataService);
@@ -195,7 +204,6 @@ export class MselComponent implements OnDestroy {
   readonly loggedInUserId = input<string>(undefined);
   readonly canEditMsel = input<boolean>(undefined);
   readonly canAccessAdminSection = input<boolean>(undefined);
-  readonly canEditCheckboxes = input(false);
   readonly userTheme$ = input<Observable<Theme>>(undefined);
   readonly deleteThisMsel = output<string>();
   readonly tabGroup0 = viewChild<MatTabGroup>('tabGroup0');

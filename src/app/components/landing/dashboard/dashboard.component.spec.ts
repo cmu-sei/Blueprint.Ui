@@ -300,6 +300,46 @@ describe('DashboardComponent', () => {
     ).toBeInTheDocument();
   });
 
+  /**
+   * Verifies: a running MSEL the user has no assessing role on opens the ASSESS card only with EditMsels, which the API needs to save a rating.
+   * Interacts with: real PermissionDataService (stubbed grants), assessableMsels.
+   * Data: one deployed MSEL with the user as Viewer; EditMsels, or every other permission (near miss, CreateMsels included).
+   */
+  it.each([
+    {
+      label: 'with EditMsels',
+      permissions: [SystemPermission.EditMsels],
+      open: true,
+    },
+    {
+      label: 'without EditMsels',
+      permissions: Object.values(SystemPermission).filter(
+        (p) => p !== SystemPermission.EditMsels,
+      ),
+      open: false,
+    },
+  ])(
+    'opens ASSESS for a MSEL the user only views $label: $open',
+    async ({ permissions, open }) => {
+      await renderDashboard({
+        permissions,
+        build: [
+          {
+            ...ALPHA,
+            status: MselItemStatus.Deployed,
+            userMselRoles: [
+              { userId: 'user-me', mselId: 'msel-1', role: MselRole.Viewer },
+            ],
+          },
+        ],
+      });
+
+      expect(card('ASSESS')?.getAttribute('href')).toBe(
+        open ? '/assess' : null,
+      );
+    },
+  );
+
   // crucible-common remembers loaded images, so each test uses its own URL.
   afterEach(() => {
     vi.unstubAllGlobals();
