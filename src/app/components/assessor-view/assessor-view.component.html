@@ -1133,7 +1133,7 @@ project root for license information or contact permission@sei.cmu.edu for full 
             </div>
           }
         </div>
-        @if (hasAnyRatings(contextKey)) {
+        @if (canEditCheckboxes() && hasAnyRatings(contextKey)) {
           <div class="assessment-actions">
             <button
               mat-stroked-button

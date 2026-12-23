@@ -2787,6 +2787,34 @@ describe('AssessorViewComponent', () => {
         });
 
         /**
+         * Verifies: a rating already submitted shows to a user who can't rate, with no way to submit it again.
+         * Interacts with: syncAssertionsFromStatements (on load), the rating card controls, Submit All.
+         * Data: Blue's T0001 assertion; canEditCheckboxes false, then true (near miss).
+         */
+        it.each([false, true])(
+          'offers to submit a loaded rating with canEditCheckboxes %s',
+          async (canEditCheckboxes) => {
+            const { fixture } = await renderAssessorView({
+              ...SUBMITTED,
+              canEditCheckboxes,
+            });
+
+            await openMove(fixture, [BLUE_ASSERTION]);
+
+            expect(
+              screen.getByRole('combobox', { name: 'Rating' }),
+            ).toHaveTextContent('Proficient (3)');
+            const submit = screen.getByRole<HTMLButtonElement>('button', {
+              name: 'Submit assertion',
+            });
+            expect(submit.disabled).toBe(!canEditCheckboxes);
+            expect(
+              screen.queryAllByRole('button', { name: 'Submit All' }),
+            ).toHaveLength(canEditCheckboxes ? 1 : 0);
+          },
+        );
+
+        /**
          * Verifies: a team picked by hand, or chosen by the Team filter, is kept when Refresh evidence brings in another team's assertion.
          * Interacts with: Refresh evidence (refreshStatements → distributeStatements → syncAssertionsFromStatements), Assess Team mat-select, filterByTeams.
          * Data: EXCON picked by hand, or the filter set to EXCON; the refresh returns Blue's T0001 assertion.
