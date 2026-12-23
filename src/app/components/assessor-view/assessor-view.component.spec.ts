@@ -2919,6 +2919,31 @@ describe('AssessorViewComponent', () => {
     });
 
     /**
+     * Verifies: a template says why it can't be rated on the standalone page only; in the editor the missing permission is the reason.
+     * Interacts with: cannotRateReason, the rating panel.
+     * Data: a template with Move 1 and competency T0001; canEditCheckboxes false; standalone true, then false (near miss).
+     */
+    it.each([
+      { standalone: true, reason: /on a template here/ },
+      { standalone: false, reason: /needs the EditMsels permission/ },
+    ])(
+      'gives the reason for a template with standalone $standalone',
+      async ({ standalone, reason }) => {
+        const { fixture } = await renderAssessorView({
+          ...ASSESSABLE,
+          msel: { ...MSEL, isTemplate: true },
+          canEditCheckboxes: false,
+          standalone,
+        });
+        await openMove(fixture);
+
+        expect(
+          screen.getByText(reason, { selector: '.no-competencies' }),
+        ).toBeInTheDocument();
+      },
+    );
+
+    /**
      * Verifies: a user who can't change the checkboxes can't rate either, and is told who can; Assess Team still works, since it also picks whose CITE answers are shown.
      * Interacts with: toggleMoveExpand (move header clicked), the rating card controls.
      * Data: Move 1 with competency T0001; canEditCheckboxes false, then true (near miss).

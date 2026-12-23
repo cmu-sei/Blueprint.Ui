@@ -25,6 +25,7 @@ import {
   MselUnit,
   PlayerApplicationService,
 } from 'src/app/generated/blueprint.api';
+import { MselStore } from 'src/app/data/msel/msel.store';
 import { UserMselRoleStore } from 'src/app/data/user-msel-role/user-msel-role.store';
 import { MselPageQuery } from 'src/app/data/msel-page/msel-page.query';
 import { MselUnitStore } from 'src/app/data/msel-unit/msel-unit.store';
@@ -700,36 +701,43 @@ describe('MselComponent', () => {
   );
 
   /**
-   * Verifies: an Evaluator keeps the checkboxes when the MSEL arrives with only another user's roles, as an update by them broadcasts it.
+   * Verifies: with the tab open, an Evaluator keeps the checkboxes when someone else's update brings the MSEL with only their roles, and loses them when the role is removed.
    * Interacts with: real MselStore and UserMselRoleStore, AssessorViewStub input.
-   * Data: the role store holds the user's Evaluator role on msel-1, then only one on msel-2 (near miss).
+   * Data: the user is Evaluator on msel-1; then the MSEL with someone else's Owner row; then an Evaluator role on msel-2 only (near miss).
    */
-  it.each([
-    { mselId: 'msel-1', canEditCheckboxes: true },
-    { mselId: 'msel-2', canEditCheckboxes: false },
-  ])(
-    'goes by the role store for a role on $mselId: $canEditCheckboxes',
-    async ({ mselId, canEditCheckboxes }) => {
-      const { fixture } = await renderMsel({
-        msel: {
-          ...MSEL,
-          createdBy: 'someone-else',
-          userMselRoles: [
-            { userId: 'someone-else', mselId: 'msel-1', role: MselRole.Owner },
-          ],
-        },
-      });
-      TestBed.inject(UserMselRoleStore).set([
-        { id: 'umr-1', userId: 'user-me', mselId, role: MselRole.Evaluator },
-      ]);
+  it("keeps an Evaluator's checkboxes when someone else changes the MSEL", async () => {
+    const evaluator = (mselId: string) => ({
+      id: 'umr-1',
+      userId: 'user-me',
+      mselId,
+      role: MselRole.Evaluator,
+    });
+    const { fixture } = await renderMsel({
+      msel: {
+        ...MSEL,
+        createdBy: 'someone-else',
+        userMselRoles: [evaluator('msel-1')],
+      },
+    });
+    const roleStore = TestBed.inject(UserMselRoleStore);
+    roleStore.set([evaluator('msel-1')]);
+    await openTab('Assessor View');
+    const canEdit = () => {
+      fixture.detectChanges();
+      return child(fixture, AssessorViewStub)?.canEditCheckboxes();
+    };
+    expect(canEdit()).toBe(true);
 
-      await openTab('Assessor View');
+    TestBed.inject(MselStore).update('msel-1', {
+      userMselRoles: [
+        { userId: 'someone-else', mselId: 'msel-1', role: MselRole.Owner },
+      ],
+    });
+    expect(canEdit()).toBe(true);
 
-      expect(child(fixture, AssessorViewStub)?.canEditCheckboxes()).toBe(
-        canEditCheckboxes,
-      );
-    },
-  );
+    roleStore.set([evaluator('msel-2')]);
+    expect(canEdit()).toBe(false);
+  });
 
   /**
    * Verifies: with canAccessAdminSection the navigation offers Administration, which opens /admin with the return URL.

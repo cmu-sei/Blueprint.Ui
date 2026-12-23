@@ -2947,7 +2947,8 @@ export class AssessorViewComponent
 
   // Why the rating controls are off, for a user the API won't let rate.
   cannotRateReason(): string {
-    return this.msel.isTemplate
+    // only the standalone page keeps a template read-only for everyone
+    return this.standalone() && this.msel.isTemplate
       ? "You can't rate teams on a template here."
       : 'Rating teams needs the EditMsels permission, or the Owner or Evaluator role on this MSEL.';
   }
