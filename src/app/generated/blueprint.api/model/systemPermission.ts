@@ -46,8 +46,8 @@ export const SystemPermission = {
     ManageCompetencyFrameworks: 'ManageCompetencyFrameworks',
     ViewPlayerApplications: 'ViewPlayerApplications',
     ManagePlayerApplications: 'ManagePlayerApplications',
-    UseAi: 'UseAi',
-    ViewAiCosts: 'ViewAiCosts'
+    UseAI: 'UseAI',
+    ViewAICosts: 'ViewAICosts'
 } as const;
 export type SystemPermission = typeof SystemPermission[keyof typeof SystemPermission];
 

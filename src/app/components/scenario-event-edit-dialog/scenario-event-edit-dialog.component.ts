@@ -64,8 +64,8 @@ export class ScenarioEventEditDialogComponent implements OnDestroy, OnInit {
   private permissionDataService = inject(PermissionDataService);
 
   // AI is a permission of its own, on top of editing
-  canUseAi(): boolean {
-    return this.permissionDataService.canUseAi();
+  canUseAI(): boolean {
+    return this.permissionDataService.canUseAI();
   }
   data = inject(MAT_DIALOG_DATA);
   private dialog = inject(MatDialog);
@@ -159,7 +159,7 @@ export class ScenarioEventEditDialogComponent implements OnDestroy, OnInit {
   // to ask for and review, so the short fields have no writer
   canAiWrite(dataField: DataField): boolean {
     return (
-      this.canUseAi() &&
+      this.canUseAI() &&
       !dataField.isChosenFromList &&
       (dataField.dataType === DataFieldType.Html ||
         (dataField.dataType === DataFieldType.String &&

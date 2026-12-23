@@ -62,8 +62,8 @@ export class TeamEditDialogComponent {
   private permissionDataService = inject(PermissionDataService);
 
   // AI is a permission of its own, on top of editing
-  canUseAi(): boolean {
-    return this.permissionDataService.canUseAi();
+  canUseAI(): boolean {
+    return this.permissionDataService.canUseAI();
   }
   data = inject(MAT_DIALOG_DATA);
 

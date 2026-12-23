@@ -231,7 +231,7 @@ async function renderEventEdit(
       { replace: SteamfitterTaskComponent, with: SteamfitterTaskStub },
     ],
     providers: [
-      ...permissionDataProviders({ system: ['UseAi'] }),
+      ...permissionDataProviders({ system: ['UseAI'] }),
       { provide: MAT_DIALOG_DATA, useValue: data },
       {
         provide: MatDialog,

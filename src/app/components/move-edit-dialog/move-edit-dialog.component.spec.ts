@@ -78,7 +78,7 @@ async function renderMoveEdit(move: Move = MOVE, mselId?: string) {
     childStubs: [{ replace: DurationEditComponent, with: DurationEditStub }],
     // angular-editor injects HttpClient for its image upload.
     providers: [
-      ...permissionDataProviders({ system: ['UseAi'] }),
+      ...permissionDataProviders({ system: ['UseAI'] }),
       { provide: MAT_DIALOG_DATA, useValue: data },
       provideHttpClient(),
       provideHttpClientTesting(),

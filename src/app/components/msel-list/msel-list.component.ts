@@ -119,8 +119,8 @@ export class MselListComponent implements OnDestroy, OnInit {
   private permissionDataService = inject(PermissionDataService);
 
   // AI is a permission of its own, on top of editing
-  canUseAi(): boolean {
-    return this.permissionDataService.canUseAi();
+  canUseAI(): boolean {
+    return this.permissionDataService.canUseAI();
   }
   private changeDetectorRef = inject(ChangeDetectorRef);
   private dialog = inject(MatDialog);

@@ -16,7 +16,7 @@ import { PermissionDataService } from 'src/app/data/permission/permission-data.s
 
 /**
  * What building this MSEL with AI used: every call to an AI model, while it was a draft and since, by step, with an
- * estimate of the cost from the prices the server is configured with. Shows nothing for a MSEL built without AI.
+ * estimate of the cost from the prices in effect when each call was made. Shows nothing for a MSEL built without AI.
  */
 @Component({
   selector: 'app-ai-usage',
@@ -27,9 +27,9 @@ import { PermissionDataService } from 'src/app/data/permission/permission-data.s
 export class AiUsageComponent {
   private permissionDataService = inject(PermissionDataService);
 
-  // without ViewAiCosts the API sends no costs, and the table has no cost column
-  canViewAiCosts(): boolean {
-    return this.permissionDataService.canViewAiCosts();
+  // without ViewAICosts the API sends no costs, and the table has no cost column
+  canViewAICosts(): boolean {
+    return this.permissionDataService.canViewAICosts();
   }
   readonly mselId = input<string>();
   usage: AiUsageSummary;
@@ -118,9 +118,13 @@ export class AiUsageComponent {
     return AiUsageComponent.labels[operation] ?? operation;
   }
 
+  hasCost(micros: number | null | undefined): boolean {
+    return micros !== null && micros !== undefined;
+  }
+
   // the server counts in millionths of a dollar; a planner reads dollars and cents
   dollars(micros: number | null | undefined): string {
-    if (micros === null || micros === undefined) {
+    if (!this.hasCost(micros)) {
       return '';
     }
     const value = Number(micros);
